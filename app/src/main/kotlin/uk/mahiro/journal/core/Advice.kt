@@ -253,3 +253,23 @@ fun logWarnings(
     }
     return out
 }
+
+/* ── last time ──────────────────────────────────────────────────────── */
+
+class LastTime(val session: Session, val note: String?, val rating: String?, val title: String?, val doseNotes: List<String>, val doses: List<Ingestion>)
+
+/** The last night `substance` was taken that has something written about
+ *  it, before the night a dose at `time` would belong to. */
+fun lastTime(data: JournalData, substance: String, time: Long): LastTime? {
+    for (s in sessionsOf(data.ingestions)) {
+        if (s.end >= time - SESSION_GAP) continue
+        val doses = s.ingestions.filter { it.substance == substance }
+        if (doses.isEmpty()) continue
+        val meta = data.meta[s.id]
+        val doseNotes = doses.mapNotNull { it.note?.trim()?.ifEmpty { null } }
+        val note = meta?.note?.trim()?.ifEmpty { null }
+        if (note == null && doseNotes.isEmpty()) continue
+        return LastTime(s, note, meta?.rating, meta?.title, doseNotes, doses)
+    }
+    return null
+}

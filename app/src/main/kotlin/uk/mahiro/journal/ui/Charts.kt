@@ -45,6 +45,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import uk.mahiro.journal.core.ChartDose
+import uk.mahiro.journal.core.Feeling
 import uk.mahiro.journal.core.Course
 import uk.mahiro.journal.core.Piece
 import uk.mahiro.journal.core.Wording
@@ -368,7 +369,7 @@ fun stageWord(ds: List<ChartDose>, at: Double): String {
 
 /** A session: each substance's doses added into one curve, over the hours of the night. */
 @Composable
-fun SessionChart(doses: List<ChartDose>, now: Long?, modifier: Modifier = Modifier, tall: Boolean = false) {
+fun SessionChart(doses: List<ChartDose>, now: Long?, modifier: Modifier = Modifier, tall: Boolean = false, marks: List<Feeling> = emptyList()) {
     if (doses.isEmpty()) return
     val measurer = rememberTextMeasurer()
     val scrub = rememberScrub()
@@ -443,6 +444,16 @@ fun SessionChart(doses: List<ChartDose>, now: Long?, modifier: Modifier = Modifi
             drawCircle(Tok.curves[d.colorIndex % Tok.curves.size], 4 * s * p, at, style = Stroke(2 * s))
         }
 
+        // How it felt, where it was felt: a fine upright with its mark on Shulgin's scale above.
+        val felt = marks.filter { it.time >= night.start && it.time <= night.end }.map { it to x(it.time) }
+        val landed = ((elapsed - landing) / 220f).coerceIn(0f, 1f)
+        for ((f, fx) in felt) {
+            drawLine(muted.copy(alpha = 0.7f * landed), Offset(fx, top + 12 * s), Offset(fx, base), 1 * s, pathEffect = PathEffect.dashPathEffect(floatArrayOf(1 * s, 3 * s)))
+            val r = f.rating ?: continue
+            if (reading == null && now != null && abs(fx - x(now.toDouble())) <= 26 * s) continue
+            val l = measurer.measure(r, small.tabular.copy(color = muted))
+            textAt(l, (fx - l.size.width / 2f).coerceIn(0f, w - l.size.width), top - 2 * s - l.size.height, landed)
+        }
         if (reading == null && now != null && now > night.start && now < night.end) {
             val shown = ((elapsed - landing) / 220f).coerceIn(0f, 1f)
             val nx = x(now.toDouble())
@@ -470,6 +481,16 @@ fun SessionChart(doses: List<ChartDose>, now: Long?, modifier: Modifier = Modifi
                         withStyle(SpanStyle(color = muted)) { append(stageWord(ds, at)) }
                     },
                     small,
+                )
+            }
+            // What was felt nearest the cursor, when one is within a finger's width of it.
+            felt.filter { abs(it.second - cx) <= 14 * s }.minByOrNull { abs(it.second - cx) }?.first?.let { f ->
+                lines += measurer.measure(
+                    buildAnnotatedString {
+                        f.rating?.let { withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append("$it ") } }
+                        f.note?.let { append(it) }
+                    },
+                    small.copy(color = ink),
                 )
             }
             val bw = lines.maxOf { it.size.width } + 20 * s

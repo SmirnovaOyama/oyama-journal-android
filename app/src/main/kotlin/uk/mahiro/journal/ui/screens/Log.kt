@@ -63,6 +63,8 @@ import uk.mahiro.journal.core.logWarnings
 import uk.mahiro.journal.core.olderThanDay
 import uk.mahiro.journal.core.Features
 import uk.mahiro.journal.core.Person
+import uk.mahiro.journal.core.LastTime
+import uk.mahiro.journal.core.lastTime
 import uk.mahiro.journal.core.knownWhat
 import uk.mahiro.journal.core.searchKnownProducts
 import uk.mahiro.journal.core.nameOf
@@ -81,6 +83,7 @@ import uk.mahiro.journal.ui.Advice
 import uk.mahiro.journal.ui.Advisories
 import uk.mahiro.journal.ui.BAND_WORDS
 import uk.mahiro.journal.ui.Block
+import uk.mahiro.journal.ui.dayMonth
 import uk.mahiro.journal.ui.Btn
 import uk.mahiro.journal.ui.BtnKind
 import uk.mahiro.journal.ui.Chip
@@ -304,6 +307,9 @@ fun LogScreen(args: Screen.Log) {
                 if (mild.isNotEmpty()) Advisories(mild.map { Advice(it.text, source = it.source?.name, url = it.source?.url) })
             }
         }
+        // What was written the last night this was taken, shown before it's taken again.
+        val last = if (editing == null && Features.on("lastTime")) lastTime(Journal.data, key, time) else null
+        if (last != null) item(key = "last-time") { LastTimeNote(last, Modifier.animateItem().padding(top = 12.dp)) { nav.push(Screen.Session(last.session.id)) } }
         if (editing == null && key.isNotEmpty() && Features.on("limits") && Person.limit(key) == null) item(key = "set-limit") {
             Btn(tr("Set a limit for {0}", entry?.let { nameOf(it) } ?: key), kind = BtnKind.Text, modifier = Modifier.animateItem()) { nav.push(Screen.History(key)) }
         }
@@ -463,5 +469,20 @@ fun LogScreen(args: Screen.Log) {
             },
             dismissButton = { Btn(tr("Cancel"), kind = BtnKind.Text) { asking = false } },
         )
+    }
+}
+
+/** In the dose form, once the substance is chosen: what was written the
+ *  last night it was taken. The moment a note is of use is the next time. */
+@Composable
+private fun LastTimeNote(last: LastTime, modifier: Modifier = Modifier, onOpen: () -> Unit) {
+    val amounts = last.doses.filter { it.dose != null }
+    val units = amounts.map { it.unit }.toSet()
+    val total = if (units.size == 1) "${fmtAmount(amounts.sumOf { it.dose!! })} ${unitText(units.first())}" else null
+    Block(modifier) {
+        T(listOfNotNull(tr("Last time, {0}", dayMonth(last.session.start)), total, last.rating).joinToString(tr(", ")), Type.caption, m.onSurfaceVariant)
+        last.note?.let { T(it, Type.sm, modifier = Modifier.padding(top = 6.dp)) }
+        for (n in last.doseNotes) T(n, Type.sm, modifier = Modifier.padding(top = 6.dp))
+        Btn(tr("Open session"), Modifier.padding(top = 4.dp), BtnKind.Text, onClick = onOpen)
     }
 }
