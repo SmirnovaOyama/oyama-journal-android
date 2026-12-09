@@ -235,6 +235,8 @@ fun phraseList(xs: List<String>, last: String = "and"): String {
 
 /** Lines only this app has, which the site's lists don't carry: 正體, then 简体. */
 private val EXTRA: Map<String, Pair<String, String>> = mapOf(
+    "Anyone with this link can see this session’s doses until then, so it’s meant only for the person watching. They’ll see updates while this app is open on your phone." to
+        ("在那之前，任何拿到連結的人都能看到此次日誌的用藥，所以它只適合給看顧您的人。本應用在您的手機上開著時，對方才會看到更新。" to "在那之前，任何拿到链接的人都能看到此次日志的用药，所以它只适合给看顾您的人。本应用在您的手机上开着时，对方才会看到更新。"),
     "{0} d" to ("{0} 天" to "{0} 天"),
     "1 y" to ("1 年" to "1 年"),
     "This file isn’t a journal exported from here or from PsychonautWiki Journal." to ("此檔案不是從這裡或 PsychonautWiki Journal 匯出的日誌。" to "此文件不是从这里或 PsychonautWiki Journal 导出的日志。"),

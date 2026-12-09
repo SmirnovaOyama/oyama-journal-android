@@ -376,6 +376,8 @@ fun SessionScreen(id: String) {
             ) { T(nameOf(i)) }
         }
         if (Features.on("feelings")) item(key = "feelings") { Feelings(s, live = !over) }
+        // The session going on, shared with someone trusted.
+        if (Features.on("watch") && now - s.end <= SESSION_GAP && s.id == sessionsOf(all).firstOrNull()?.id) item(key = "watch") { ShareNight() }
         item(key = "rating") {
             Column {
                 SectionTitle(tr("How was it"))

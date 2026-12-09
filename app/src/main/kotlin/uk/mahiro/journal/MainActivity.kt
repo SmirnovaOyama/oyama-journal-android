@@ -17,6 +17,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import uk.mahiro.journal.core.Account
+import kotlinx.coroutines.launch
+import uk.mahiro.journal.core.Watch
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.runtime.getValue
@@ -78,6 +80,7 @@ class MainActivity : ComponentActivity() {
         Features.open(applicationContext)
         Vault.open(applicationContext)
         Account.open(applicationContext)
+        Watch.open(applicationContext)
         // A lock that asks again after so long out of sight.
         lifecycle.addObserver(LifecycleEventObserver { _, e ->
             if (e == Lifecycle.Event.ON_STOP) Vault.hidden()
@@ -130,6 +133,10 @@ fun App() {
         if (!ready || Vault.shut) return@LaunchedEffect
         val activity = view.context as? ComponentActivity ?: return@LaunchedEffect
         Account.start(activity.lifecycleScope)
+        Watch.start(activity.lifecycleScope)
+        launch { snapshotFlow { listOf(Journal.data.ingestions, Person.data, Store.weightKg) }.collect { Watch.changed() } }
+        // Turning the feature off stops sharing.
+        launch { snapshotFlow { Features.on("watch") }.collect { if (!it) Watch.stop() } }
         snapshotFlow { listOf(Journal.data, Store.saved, Store.weightKg, Store.weightUnit, Person.data) }.collect { Account.changed() }
     }
     // With the lock on, the app's own preview among recent apps shows nothing.

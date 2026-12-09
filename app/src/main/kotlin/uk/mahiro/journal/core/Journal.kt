@@ -314,7 +314,8 @@ object Store {
         onboarded = prefs.getBoolean("onboarded", false)
         theme = prefs.getString("theme", "system") ?: "system"
         langTag = prefs.getString("lang", null)
-        weightKg = prefs.getFloat("weightKg", 0f).takeIf { it > 0 }?.toDouble()
+        // Kept exactly, as text; before that as a float, read as its shortest decimal (61.2, not 61.200000762…).
+        weightKg = prefs.getString("weightKgExact", null)?.toDoubleOrNull() ?: prefs.getFloat("weightKg", 0f).takeIf { it > 0 }?.toString()?.toDouble()
         weightUnit = prefs.getString("weightUnit", "kg") ?: "kg"
         weightAt = prefs.getLong("weightAt", 0L).toDouble()
     }
@@ -327,7 +328,7 @@ object Store {
         weightKg = w?.kg?.takeIf { it in 20.0..400.0 }
         weightUnit = if (w?.unit == "lb") "lb" else "kg"
         weightAt = w?.at ?: 0.0
-        prefs.edit().putFloat("weightKg", (weightKg ?: 0.0).toFloat()).putString("weightUnit", weightUnit).putLong("weightAt", weightAt.toLong()).apply()
+        prefs.edit().putFloat("weightKg", (weightKg ?: 0.0).toFloat()).putString("weightKgExact", weightKg?.toString()).putString("weightUnit", weightUnit).putLong("weightAt", weightAt.toLong()).apply()
     }
 
     /** From syncing: the saved list merged with another device's. */
@@ -396,7 +397,7 @@ object Store {
 
     fun chooseWeight(kg: Double?) {
         weightKg = kg?.takeIf { it in 20.0..400.0 }
-        prefs.edit().putFloat("weightKg", (weightKg ?: 0.0).toFloat()).apply()
+        prefs.edit().putFloat("weightKg", (weightKg ?: 0.0).toFloat()).putString("weightKgExact", weightKg?.toString()).apply()
         stampWeight()
     }
 
