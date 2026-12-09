@@ -45,6 +45,11 @@ import uk.mahiro.journal.ui.m
 import uk.mahiro.journal.ui.screens.DisclaimerScreen
 import uk.mahiro.journal.ui.screens.EmergencyScreen
 import uk.mahiro.journal.ui.screens.HistoryScreen
+import uk.mahiro.journal.ui.screens.LockScreen
+import uk.mahiro.journal.ui.screens.PrivacyScreen
+import uk.mahiro.journal.core.Vault
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import uk.mahiro.journal.ui.screens.ProductScreen
 import uk.mahiro.journal.ui.screens.MedicinesScreen
 import uk.mahiro.journal.ui.screens.FeaturesScreen
@@ -64,10 +69,22 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         Store.open(applicationContext)
-        Person.open(applicationContext)
         Features.open(applicationContext)
+        Vault.open(applicationContext)
+        // A lock that asks again after so long out of sight.
+        lifecycle.addObserver(LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_STOP) Vault.hidden()
+            if (e == Lifecycle.Event.ON_START) Vault.shown()
+        })
         setContent { App() }
     }
+}
+
+/** What the lock seals, read once it's open. */
+private fun openPrivate(context: android.content.Context) {
+    Store.openSealed()
+    Person.open(context)
+    Journal.open(context.filesDir)
 }
 
 @Composable
@@ -93,15 +110,23 @@ fun App() {
         withContext(Dispatchers.IO) {
             val read = { path: String -> context.assets.open(path).bufferedReader().use { it.readText() } }
             Words.speak(Lang.of(Store.langTag) ?: Lang.device(), read)
-            Journal.open(context.filesDir)
+            if (!Vault.shut) openPrivate(context)
             Catalogue.open(read)
         }
         ready = true
+    }
+    // With the lock on, the app's own preview among recent apps shows nothing.
+    LaunchedEffect(Vault.on) {
+        if (android.os.Build.VERSION.SDK_INT >= 33) (view.context as? ComponentActivity)?.setRecentsScreenshotEnabled(!Vault.on)
     }
     OyamaTheme(dark) {
         Surface(Modifier.fillMaxSize(), color = m.surfaceContainer) {
             Crossfade(ready, animationSpec = Motion.effects(), label = "ready") { open ->
                 if (!open) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
+                else if (Vault.shut) LockScreen {
+                    openPrivate(context)
+                    Vault.opened()
+                }
                 else {
                     // Where the reader is outlives a change of language; the pages themselves are drawn again in the new one.
                     val nav = remember { Nav(if (Journal.data.ingestions.isEmpty()) Tab.Search else Tab.Journal) }
@@ -125,6 +150,7 @@ fun App() {
                                     is Screen.SettingsPage -> when (screen.which) {
                                         "medicines" -> MedicinesScreen()
                                         "features" -> FeaturesScreen()
+                                        "privacy" -> PrivacyScreen()
                                         else -> DisclaimerScreen()
                                     }
                                 }

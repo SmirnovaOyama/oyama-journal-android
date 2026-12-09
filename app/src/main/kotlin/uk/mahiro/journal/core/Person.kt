@@ -63,12 +63,29 @@ object Person {
 
     fun open(context: Context) {
         prefs = context.getSharedPreferences("oyama", Context.MODE_PRIVATE)
-        data = runCatching { JournalJson.decodeFromString<PersonData>(prefs!!.getString("person", "{}")!!) }.getOrDefault(PersonData())
+        val opened = Vault.unseal(prefs!!.getString("person", "{}"))
+        // Sealed and not opened: nothing is read, and nothing will be written over it.
+        if (opened == null) {
+            prefs = null
+            return
+        }
+        data = runCatching { JournalJson.decodeFromString<PersonData>(opened) }.getOrDefault(PersonData())
+    }
+
+    /** Lets go of what was read, when the lock closes. */
+    fun close() {
+        prefs = null
+        data = PersonData()
+    }
+
+    /** Writes it again, sealed or not as the lock now says. */
+    fun resave() {
+        if (prefs != null) commit(data)
     }
 
     private fun commit(next: PersonData) {
         data = next
-        prefs?.edit()?.putString("person", JournalJson.encodeToString(PersonData.serializer(), next))?.apply()
+        prefs?.edit()?.putString("person", Vault.seal(JournalJson.encodeToString(PersonData.serializer(), next)))?.apply()
     }
 
     private fun now() = System.currentTimeMillis().toDouble()

@@ -141,7 +141,26 @@ object Journal {
 
     fun open(dir: File) {
         file = File(dir, "journal.json")
-        data = runCatching { JournalJson.decodeFromString<JournalData>(file!!.readText()) }.getOrDefault(JournalData())
+        val text = runCatching { file!!.readText() }.getOrNull()
+        val opened = Vault.unseal(text)
+        // A sealed journal that won't open is never written over: it's left alone, closed.
+        if (text != null && opened == null) {
+            file = null
+            data = JournalData()
+            return
+        }
+        data = runCatching { JournalJson.decodeFromString<JournalData>(opened!!) }.getOrDefault(JournalData())
+    }
+
+    /** Lets go of what was read, when the lock closes. */
+    fun close() {
+        file = null
+        data = JournalData()
+    }
+
+    /** Writes it again, sealed or not as the lock now says. */
+    fun resave() {
+        if (file != null) commit(data)
     }
 
     private fun commit(next: JournalData) {
@@ -149,7 +168,7 @@ object Journal {
         val f = file ?: return
         runCatching {
             val tmp = File(f.parentFile, f.name + ".tmp")
-            tmp.writeText(JournalJson.encodeToString(JournalData.serializer(), next))
+            tmp.writeText(Vault.seal(JournalJson.encodeToString(JournalData.serializer(), next)))
             tmp.renameTo(f)
         }
     }
@@ -275,10 +294,40 @@ object Store {
         onboarded = prefs.getBoolean("onboarded", false)
         theme = prefs.getString("theme", "system") ?: "system"
         langTag = prefs.getString("lang", null)
-        saved = runCatching { json.decodeFromString<Map<String, SavedMark>>(prefs.getString("saved", "{}")!!) }.getOrDefault(emptyMap())
-        recent = runCatching { json.decodeFromString(ListSerializer(String.serializer()), prefs.getString("recent", "[]")!!) }.getOrDefault(emptyList())
         weightKg = prefs.getFloat("weightKg", 0f).takeIf { it > 0 }?.toDouble()
         weightUnit = prefs.getString("weightUnit", "kg") ?: "kg"
+    }
+
+    /** The saved list and what was looked at lately: sealed with the lock, so read once it's open. */
+    private var sealedOpen = false
+
+    fun openSealed() {
+        val s = Vault.unseal(prefs.getString("saved", "{}"))
+        val r = Vault.unseal(prefs.getString("recent", "[]"))
+        if (s == null || r == null) return
+        saved = runCatching { json.decodeFromString<Map<String, SavedMark>>(s) }.getOrDefault(emptyMap())
+        recent = runCatching { json.decodeFromString(ListSerializer(String.serializer()), r) }.getOrDefault(emptyList())
+        sealedOpen = true
+    }
+
+    fun closeSealed() {
+        sealedOpen = false
+        saved = emptyMap()
+        recent = emptyList()
+    }
+
+    fun resaveSealed() {
+        if (!sealedOpen) return
+        writeSaved()
+        writeRecent()
+    }
+
+    private fun writeSaved() {
+        if (sealedOpen) prefs.edit().putString("saved", Vault.seal(json.encodeToString(saved))).apply()
+    }
+
+    private fun writeRecent() {
+        if (sealedOpen) prefs.edit().putString("recent", Vault.seal(json.encodeToString(ListSerializer(String.serializer()), recent))).apply()
     }
 
     fun markOnboarded(v: Boolean) {
@@ -311,21 +360,21 @@ object Store {
 
     fun toggleSaved(id: String) {
         saved = saved + (id to SavedMark(on = !isSaved(id), at = System.currentTimeMillis().toDouble()))
-        prefs.edit().putString("saved", json.encodeToString(saved)).apply()
+        writeSaved()
     }
 
     fun clearSaved() {
         saved = emptyMap()
-        prefs.edit().putString("saved", "{}").apply()
+        writeSaved()
     }
 
     fun looked(id: String) {
         recent = (listOf(id) + recent.filter { it != id }).take(8)
-        prefs.edit().putString("recent", json.encodeToString(ListSerializer(String.serializer()), recent)).apply()
+        writeRecent()
     }
 
     fun clearRecent() {
         recent = emptyList()
-        prefs.edit().putString("recent", "[]").apply()
+        writeRecent()
     }
 }

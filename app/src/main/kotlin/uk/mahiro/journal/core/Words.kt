@@ -237,6 +237,15 @@ fun phraseList(xs: List<String>, last: String = "and"): String {
 private val EXTRA: Map<String, Pair<String, String>> = mapOf(
     "{0} d" to ("{0} 天" to "{0} 天"),
     "1 y" to ("1 年" to "1 年"),
+    // The lock, said of an app rather than a site with an account.
+    "With the lock on, your journal, saved list, medicines, limits and products are encrypted on this device and can’t be read until the code is entered." to
+        ("開啟鎖定後，日誌、收藏、藥物、上限和產品都會在此裝置上加密，輸入解鎖碼之前都無法讀取。" to "开启锁定后，日志、收藏、药物、上限和产品都会在此装置上加密，输入解锁码之前都无法读取。"),
+    "On: you’ll be asked for the code when you open the app." to ("已開啟：開啟 App 時會要求輸入解鎖碼。" to "已开启：开启 App 时会要求输入解锁码。"),
+    "Only when the app is opened" to ("只在開啟 App 時" to "只在开启 App 时"),
+    "The code can’t be reset. If you forget it, the data on this device is lost." to ("解鎖碼無法重設。忘記的話，此裝置上的資料就找不回來。" to "解锁码无法重设。忘记的话，此装置上的资料就找不回来。"),
+    "A short code stops someone who picks up your phone, not someone with time and tools; a longer one is harder to guess." to
+        ("短的解鎖碼能擋住隨手拿起手機的人，擋不住有時間和工具的人；越長越難猜。" to "短的解锁码能挡住随手拿起手机的人，挡不住有时间和工具的人；越长越难猜。"),
+    "Clears your journal, saved list, medicines, limits, products and lock at once." to ("一次清除日誌、收藏、藥物、上限、產品和鎖定。" to "一次清除日志、收藏、药物、上限、产品和锁定。"),
     "Stored only on this device. Export it to keep a copy." to ("只存在這部裝置上。匯出可留一份副本。" to "只存在这部设备上。导出可留一份副本。"),
     "Everything stays on this device and is never sent anywhere." to ("一切都留在這部裝置上，不會傳到任何地方。" to "一切都留在这部设备上，不会传到任何地方。"),
     "Journal exported." to ("日誌已匯出。" to "日志已导出。"),
