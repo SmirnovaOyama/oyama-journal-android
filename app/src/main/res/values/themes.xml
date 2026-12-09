@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- What shows for the moment before the first frame: the page's own
+         colour (surface-muted in light, surface in dark: src/styles/oyama-tokens.css), so the app
+         doesn't open on a white flash. Everything after is drawn by Compose. -->
+    <color name="window_paper">#F7F6F3</color>
+    <color name="launcher_paper">#F7DDE1</color>
+
+    <style name="Theme.Oyama" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_paper</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The site's icon (public/app-icon-512-maskable.png, copied by tools/sync.mjs).
+     It keeps what matters inside the middle 80%; the launcher shows the
+     middle two thirds of this layer, so the picture is set in by a twelfth
+     on each side and the paper's colour carries on behind it. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/launcher_paper" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+</adaptive-icon>

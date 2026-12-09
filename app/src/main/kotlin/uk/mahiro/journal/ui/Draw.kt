@@ -1,0 +1,194 @@
+package uk.mahiro.journal.ui
+
+import android.graphics.Paint
+import android.graphics.Typeface
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.float
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonPrimitive
+import uk.mahiro.journal.core.Catalogue
+import uk.mahiro.journal.core.Drawing
+import uk.mahiro.journal.gen.DEEP
+import uk.mahiro.journal.gen.DOODLES
+import uk.mahiro.journal.gen.GLYPHS
+import uk.mahiro.journal.gen.INK
+import uk.mahiro.journal.gen.NONE
+import uk.mahiro.journal.gen.SHADE
+import uk.mahiro.journal.gen.TINT
+import uk.mahiro.journal.gen.Tok
+import uk.mahiro.journal.gen.WASH
+import kotlin.math.max
+import kotlin.math.min
+
+/* The site's drawings, in its own ink: the line icons (icons/glyphs.ts, a
+   24-unit grid), the washed doodles (Doodle.tsx, 40 units), and a
+   substance's structure as lib/molsvg.ts draws it. Path data comes from the
+   site's sources (gen/Drawings.kt, assets/mol); here it is only inked. */
+
+private val parsed = HashMap<String, Path>()
+private fun pathOf(d: String): Path = parsed.getOrPut(d) { PathParser().parsePathString(d).toPath() }
+
+private fun pen(width: Float) = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+/** One of the hand-drawn line icons, in the colour given. */
+@Composable
+fun Glyph(name: String, size: Dp = 24.dp, color: Color = LocalContentColor.current, modifier: Modifier = Modifier, stroke: Float = 1.75f) {
+    val strokes = GLYPHS[name] ?: return
+    Canvas(modifier.size(size)) {
+        scale(this.size.width / 24f, pivot = Offset.Zero) {
+            for (s in strokes) {
+                val p = pathOf(s.d)
+                when (s.fill) {
+                    TINT -> drawPath(p, color, alpha = 0.28f)
+                    INK -> {
+                        drawPath(p, color)
+                        drawPath(p, color, style = pen(stroke))
+                    }
+                    else -> drawPath(p, color, style = pen(stroke * (if (s.w > 0f) s.w else 1f)))
+                }
+            }
+        }
+    }
+}
+
+/** One of the washed drawings. With `line` set it is drawn as lines only, in that colour (a tab's icon). */
+@Composable
+fun Doodle(name: String, size: Dp = 32.dp, modifier: Modifier = Modifier, line: Color? = null, asleep: Boolean = false) {
+    val strokes = DOODLES[name] ?: return
+    val ink = line ?: c.illustrationLine
+    val wash = c.illustrationWash
+    val shade = c.illustrationShade
+    val deep = c.illustrationDeep
+    Canvas(modifier.size(size)) {
+        scale(this.size.width / 40f, pivot = Offset.Zero) {
+            val a = if (asleep) 0.45f else 1f
+            for (s in strokes) {
+                val p = pathOf(s.d)
+                if (s.fill != NONE && line == null) drawPath(p, when (s.fill) { WASH -> wash; SHADE -> shade; DEEP -> deep; else -> ink }, alpha = a)
+                if (s.stroke) drawPath(p, ink, alpha = a, style = pen(if (s.w > 0f) s.w else 1.9f))
+            }
+        }
+    }
+}
+
+/** A stroke that draws itself on, start to end, when `on` turns true: a tick, a ring. */
+@Composable
+fun DrawnGlyph(name: String, on: Boolean, size: Dp = 24.dp, color: Color = LocalContentColor.current, modifier: Modifier = Modifier, stroke: Float = 2f) {
+    val strokes = GLYPHS[name] ?: return
+    val drawn = remember { Animatable(if (on) 1f else 0f) }
+    LaunchedEffect(on) {
+        if (on) drawn.animateTo(1f, Motion.ink(Tok.durationSlow)) else drawn.animateTo(0f, Motion.standard(Tok.durationQuick))
+    }
+    Canvas(modifier.size(size)) {
+        if (drawn.value <= 0f) return@Canvas
+        scale(this.size.width / 24f, pivot = Offset.Zero) {
+            val measure = PathMeasure()
+            for (s in strokes) {
+                measure.setPath(pathOf(s.d), false)
+                val part = Path()
+                measure.getSegment(0f, measure.length * drawn.value, part, true)
+                drawPath(part, color, style = pen(stroke))
+            }
+        }
+    }
+}
+
+/* ── structures ──────────────────────────────────────────────────────── */
+
+private const val FS = 16.8f // lib/molsvg.ts: letters are 0.56 of a bond's length
+private val molType: Typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+
+private fun DrawScope.ink(d: Drawing, color: Color, strokePx: Float) {
+    val (vx, vy, vw, vh) = d.v
+    val k = min(size.width / vw, size.height / vh)
+    translate((size.width - vw * k) / 2 - vx * k, (size.height - vh * k) / 2 - vy * k) {
+        var i = 0
+        while (i + 3 < d.l.size) {
+            drawLine(color, Offset(d.l[i] * k, d.l[i + 1] * k), Offset(d.l[i + 2] * k, d.l[i + 3] * k), strokeWidth = strokePx, cap = StrokeCap.Round)
+            i += 4
+        }
+        for (w in d.p) {
+            if (w.size < 6) continue
+            val p = Path()
+            p.moveTo(w[0] * k, w[1] * k)
+            p.lineTo(w[2] * k, w[3] * k)
+            p.lineTo(w[4] * k, w[5] * k)
+            p.close()
+            drawPath(p, color)
+        }
+        if (d.t.isEmpty()) return@translate
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color.toArgb()
+            typeface = molType
+        }
+        val canvas = drawContext.canvas.nativeCanvas
+        for (t in d.t) {
+            if (t.size < 5) continue
+            val x = t[0].jsonPrimitive.float * k
+            val y = t[1].jsonPrimitive.float * k
+            val anchor = t[2].jsonPrimitive.int
+            val em = (t[3].jsonPrimitive.float.takeIf { it > 0f } ?: FS) * k
+            val text = t[4].jsonPrimitive.content
+            val sub = t.getOrNull(5)?.jsonPrimitive?.content.orEmpty()
+            paint.textSize = em
+            val w = paint.measureText(text)
+            val subSize = FS * 0.68f * k
+            val subW = if (sub.isEmpty()) 0f else paint.apply { textSize = subSize }.measureText(sub)
+            paint.textSize = em
+            val left = when (anchor) { 1 -> x - (w + subW) / 2; 2 -> x - (w + subW); else -> x }
+            val base = y + 0.35f * em
+            canvas.drawText(text, left, base, paint)
+            if (sub.isNotEmpty()) {
+                paint.textSize = subSize
+                canvas.drawText(sub, left + w, base + FS * 0.28f * k, paint)
+            }
+        }
+    }
+}
+
+/** A substance's structure, drawn in one ink. `stroke` is the pen at this size: 1, 1.2 or 1.5 dp, as the site has it. */
+@Composable
+fun Molecule(id: String, size: Dp = 40.dp, modifier: Modifier = Modifier, color: Color = c.illustrationLine) {
+    val drawing by produceState(Catalogue.drawingIfLoaded(id), id) {
+        if (value == null) value = withContext(Dispatchers.IO) { Catalogue.drawing(id) }
+    }
+    val known = drawing != null || Catalogue.drawingKnown(id)
+    val d = drawing
+    if (d == null) {
+        // A kind of drug rather than one chemical: nothing to draw but a flask.
+        if (known) Doodle("flask", size = min(size.value, 40f).dp, modifier = modifier.size(size), asleep = true) else Canvas(modifier.size(size)) {}
+        return
+    }
+    val pen = when {
+        size < 30.dp -> 1f
+        size < 80.dp -> 1.2f
+        else -> 1.5f
+    }
+    Canvas(modifier.size(size)) { ink(d, color, max(1f, pen * density)) }
+}

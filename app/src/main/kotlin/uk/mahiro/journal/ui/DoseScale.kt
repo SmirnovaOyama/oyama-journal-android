@@ -1,0 +1,380 @@
+package uk.mahiro.journal.ui
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.dp
+import uk.mahiro.journal.core.BAND_ORDER
+import uk.mahiro.journal.core.DoseRow
+import uk.mahiro.journal.core.Wording
+import uk.mahiro.journal.core.bandOf
+import uk.mahiro.journal.core.dataText
+import uk.mahiro.journal.core.doseModel
+import uk.mahiro.journal.core.fmtAmount
+import uk.mahiro.journal.core.isRecreational
+import uk.mahiro.journal.core.stepped
+import uk.mahiro.journal.core.tr
+import uk.mahiro.journal.core.unitText
+import uk.mahiro.journal.core.Words
+import uk.mahiro.journal.gen.Palette
+import uk.mahiro.journal.gen.Tok
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.log10
+import kotlin.math.max
+import kotlin.math.pow
+import kotlin.math.roundToInt
+
+/* The site's dose scale: a rail of ticks from the least a route's doses say
+   to the most, logarithmic, coloured by level; one taller tick is the
+   amount being read, its level named above it. Past where Extreme begins
+   the ticks break into shards. Tap the rail or carry the tick along it. */
+
+class BandWords(val label: String, val says: String)
+
+val BAND_WORDS = mapOf(
+    "below" to BandWords(label = "Below threshold", says = "Most people feel little or nothing at this amount."),
+    "threshold" to BandWords(label = "Threshold", says = "The first effects can just be felt."),
+    "light" to BandWords(label = "Light", says = "Noticeable but easy to manage. A good place to start, especially with a new batch."),
+    "common" to BandWords(label = "Common", says = "The full, typical effect for most people."),
+    "strong" to BandWords(label = "Strong", says = "Intense. Side effects become more likely and harder to handle."),
+    "heavy" to BandWords(label = "Heavy", says = "Overwhelming for most people, and the risk of serious harm climbs steeply."),
+    "extreme" to BandWords(label = "Extreme", says = "Effects may become impossible to control, with severe adverse reactions that can threaten life."),
+)
+
+private val SUGAR_SAYS = mapOf(
+    "below" to "Too little to lift blood sugar much.",
+    "light" to "A small lift in blood sugar, as from a few sweets.",
+    "common" to "What a low blood sugar is treated with: 15 to 20 g, then check again after 15 minutes.",
+    "strong" to "More than a low needs: blood sugar rises higher, then falls back.",
+    "heavy" to "As much as a glucose tolerance test gives (75 g) or more: blood sugar climbs high, more so with diabetes.",
+)
+
+private const val EXTREME_WARNING =
+    "Too little is known to judge the risk of an amount this large, and taking it is strongly advised against. If it is taken all the same, do not be alone. If it has already been taken, get emergency help at once for confusion, seizures, trouble breathing or chest pain."
+
+fun tierColor(p: Palette, band: String): Color = when (band) {
+    "threshold" -> p.tierThreshold
+    "light" -> p.tierLight
+    "common" -> p.tierCommon
+    "strong" -> p.tierStrong
+    "heavy" -> p.tierHeavy
+    "extreme" -> p.tierExtreme
+    else -> p.textMuted
+}
+
+/** [height, lift, shift] of each broken tick, as the site's LevelRail has them. */
+private val SHARDS = listOf(
+    intArrayOf(9, 0, 0), intArrayOf(5, 7, 1), intArrayOf(13, -3, 0), intArrayOf(0, 0, 0), intArrayOf(4, 11, -1), intArrayOf(11, 2, 1), intArrayOf(6, -4, 0),
+    intArrayOf(15, 4, 0), intArrayOf(3, 1, 2), intArrayOf(0, 0, 0), intArrayOf(8, 9, -1), intArrayOf(12, -2, 0), intArrayOf(4, 5, 1), intArrayOf(10, 0, -1),
+)
+
+class Zone(val from: Double, val color: Color)
+
+@Composable
+fun LevelRail(
+    value: Double,
+    band: Pair<Double, Double>,
+    domain: Pair<Double, Double>,
+    label: String,
+    tone: Color,
+    zones: List<Zone>,
+    breakFrom: Double?,
+    follow: Boolean,
+    modifier: Modifier = Modifier,
+    said: String = "",
+    onPress: (fraction: Float) -> Unit,
+    onCarry: (fraction: Float) -> Unit,
+    onLift: () -> Unit,
+) {
+    val measurer = rememberTextMeasurer()
+    val llo = log10(domain.first)
+    val lhi = log10(domain.second)
+    fun at(v: Double) = ((log10(max(v, domain.first)) - llo) / (lhi - llo)).coerceIn(0.0, 1.0).toFloat()
+    // The tick glides to where it was tapped; under a finger it just follows.
+    val spot = remember { Animatable(at(value)) }
+    LaunchedEffect(value, follow) { if (follow) spot.snapTo(at(value)) else spot.animateTo(at(value), Motion.settle()) }
+    val grow = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { grow.animateTo(1300f, tween(1300, easing = LinearEasing)) }
+    val muted = m.onSurfaceVariant
+    val rest = c.textMuted
+    val live = breakFrom != null && value >= breakFrom
+    val small = Type.caption
+    Canvas(
+        modifier.fillMaxWidth().height(56.dp).semantics { contentDescription = said }.pointerInput(Unit) {
+            awaitEachGesture {
+                val s = 1.dp.toPx()
+                fun fraction(x: Float) = ((x - s) / max(1f, size.width - 2 * s)).coerceIn(0f, 1f)
+                val down = awaitFirstDown(requireUnconsumed = false)
+                onPress(fraction(down.position.x))
+                var sideways = false
+                while (true) {
+                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed) break
+                    if (!sideways) {
+                        val dx = abs(change.position.x - down.position.x)
+                        val dy = abs(change.position.y - down.position.y)
+                        if (change.isConsumed || (dy > viewConfiguration.touchSlop && dy >= dx)) break
+                        if (dx > viewConfiguration.touchSlop) sideways = true
+                    }
+                    if (sideways) {
+                        change.consume()
+                        onCarry(fraction(change.position.x))
+                    }
+                }
+                onLift()
+            }
+        },
+    ) {
+        val s = 1.dp.toPx()
+        val w = size.width
+        val count = (w / s / 7).roundToInt().coerceIn(24, 96)
+        val last = count - 1
+        val pos = spot.value * last
+        val bandL = ceil(at(band.first) * last).toInt()
+        val bandR = floor(at(band.second) * last).toInt()
+        val breakAt = breakFrom?.let { ceil(at(it) * last).toInt() } ?: Int.MAX_VALUE
+        val starts = zones.map { ceil(at(it.from) * last).toInt() to it.color }
+        fun tickX(i: Float) = s + i / last * (w - 2 * s)
+        val baseline = 20 * s + 18 * s
+
+        for (i in 0..last) {
+            val colour = starts.lastOrNull { i >= it.first }?.second ?: rest
+            val reached = if (i <= pos) 1f else 0.4f
+            val grown = Tok.easeOut.transform(((grow.value - i * 7) / 420f).coerceIn(0f, 1f))
+            val x = tickX(i.toFloat())
+            if (i >= breakAt) {
+                // Past Extreme the scale breaks: two shards where a tick stood.
+                val pair = listOf(SHARDS[i % 14], SHARDS[(i * 3 + 5) % 14])
+                pair.forEachIndexed { n, (h, lift, shift) ->
+                    if (h == 0) return@forEachIndexed
+                    val tall = (if (n == 0) h else max(3, h - 3)) * s * grown
+                    val sx = x + shift * s + (if (n == 1) 2.5f * s else 0f)
+                    val bottom = baseline - lift * s
+                    drawLine(colour.copy(alpha = reached * (if (n == 0) 1f else 0.55f)), Offset(sx, bottom), Offset(sx, bottom - tall), 1.5f * s, StrokeCap.Butt)
+                }
+            } else {
+                val tall = (if (i in bandL..bandR) 11 else 8) * s * grown
+                drawLine(colour.copy(alpha = reached), Offset(x, baseline - 0.75f * s), Offset(x, baseline - tall + 0.75f * s), 1.5f * s, StrokeCap.Round)
+            }
+        }
+
+        // The amount being read: one taller tick, and its level named above it.
+        val rx = tickX(pos)
+        val tall = (if (live) 24 else 18) * s
+        if (live) drawRect(tone, Offset(rx - 1.5f * s, baseline - tall), Size(3 * s, tall))
+        else drawRoundRect(tone, Offset(rx - 1.5f * s, baseline - tall), Size(3 * s, tall), CornerRadius(1.5f * s))
+        val name = measurer.measure(label, small.copy(color = tone, fontWeight = FontWeight.SemiBold))
+        val shown = (grow.value / 300f).coerceIn(0f, 1f)
+        drawText(name, topLeft = Offset(spot.value * (w - name.size.width), (if (live) -4 * s else 0f) + (20 * s - name.size.height) / 2 - 2 * s), alpha = shown)
+
+        // The common range's two ends, under their ticks.
+        val number = small.tabular.copy(color = muted, fontWeight = FontWeight.Medium)
+        val lowText = measurer.measure(fmtAmount(band.first), number)
+        val highText = measurer.measure(fmtAmount(band.second), number)
+        val y = baseline + 3 * s
+        val close = bandR - bandL < 7
+        val lx = tickX(bandL.toFloat())
+        val hx = tickX(bandR.toFloat())
+        if (band.first == band.second) {
+            drawText(lowText, topLeft = Offset((lx - lowText.size.width / 2f).coerceIn(0f, w - lowText.size.width), y))
+        } else {
+            drawText(lowText, topLeft = Offset((if (close) lx - lowText.size.width else lx - lowText.size.width / 2f).coerceIn(0f, w - lowText.size.width), y))
+            drawText(highText, topLeft = Offset((if (close) hx + 2 * s else hx - highText.size.width / 2f).coerceIn(0f, w - highText.size.width), y))
+        }
+    }
+}
+
+/** A route's doses: an amount to read off, what that amount is like, and each level's range. */
+@Composable
+fun DoseRuler(
+    row: DoseRow,
+    label: String,
+    wording: Wording,
+    modifier: Modifier = Modifier,
+    aside: (Double) -> String? = { null },
+    onPick: (Double) -> Unit = {},
+    footer: (@Composable () -> Unit)? = null,
+) {
+    val sugar = wording == Wording.Sugar
+    val model = remember(row, sugar) { doseModel(row, sugar) }
+    var value by remember(model) { mutableDoubleStateOf(model.initial) }
+    var rising by remember { mutableStateOf(true) }
+    var follow by remember { mutableStateOf(false) }
+    fun set(next: Double) {
+        if (next == value) return
+        rising = next > value
+        value = next
+    }
+    LaunchedEffect(value) { onPick(value) }
+    val palette = c
+    val band = bandOf(model, value)
+    val tone = tierColor(palette, band)
+    val unit = unitText(row.unit)
+    val rx = row.prescribed
+    val most = rx?.single ?: rx?.daily
+    val aboveLine = tr(if (rx?.otc == true) "Above the label’s dose." else "Above the prescribed dose.")
+    val llo = log10(model.domain.first)
+    val lhi = log10(model.domain.second)
+    fun valueAt(p: Float): Double = stepped(model, 10.0.pow(llo + p * (lhi - llo)))
+    val common = model.seg["common"] ?: (model.start to model.start)
+    val zones = BAND_ORDER.mapNotNull { b -> model.seg[b]?.let { Zone(it.first, tierColor(palette, b)) } }
+    val extremeInk = lerp(palette.tierExtreme, m.onSurface, 0.1f)
+    val shownNumber = String.format(Locale.ROOT, "%.${model.decimals}f", value)
+
+    Column(modifier) {
+        if (label.isNotEmpty()) T(label, Type.xsStrong, m.onSurfaceVariant)
+        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            RollingNumber(shownNumber, rising, Type.number, if (band == "extreme") extremeInk else m.onSurface, follow)
+            T(unit, Type.sm, m.onSurfaceVariant, Modifier.padding(bottom = 3.dp))
+            aside(value)?.let { T(it, Type.caption.tabular, m.onSurfaceVariant, Modifier.padding(start = 4.dp, bottom = 4.dp)) }
+        }
+        LevelRail(
+            value = value,
+            band = common,
+            domain = model.domain,
+            label = tr(BAND_WORDS.getValue(band).label),
+            tone = tone,
+            zones = zones,
+            breakFrom = model.extreme,
+            follow = follow,
+            modifier = Modifier.padding(top = 2.dp),
+            said = tr("Amount in {0}", unit),
+            onPress = {
+                follow = false
+                set(valueAt(it))
+            },
+            onCarry = {
+                follow = true
+                set(valueAt(it))
+            },
+            onLift = { follow = false },
+        )
+        // What this amount is like. The words change in place, the rows under them stay where they are.
+        val over = band != "extreme" && most != null && value > most
+        AnimatedContent(
+            targetState = band to over,
+            transitionSpec = { fadeIn(Motion.standard(Tok.durationBase)) togetherWith fadeOut(Motion.standard(Tok.durationInstant)) },
+            modifier = Modifier.padding(top = 12.dp).heightIn(min = 44.dp),
+            label = "says",
+        ) { (b, above) ->
+            Column {
+                if (above) T(aboveLine, Type.sm)
+                val says = if (b != "extreme" && b != "threshold") row.says?.get(b)?.let(::dataText) ?: (if (sugar) SUGAR_SAYS[b]?.let { tr(it) } else null) else null
+                T(says ?: tr(BAND_WORDS.getValue(b).says), if (b == "extreme") Type.smStrong else Type.sm, if (b == "extreme") extremeInk else m.onSurfaceVariant)
+            }
+        }
+        Column(Modifier.padding(top = 4.dp)) {
+            for (b in BAND_ORDER) {
+                val seg = model.seg[b] ?: continue
+                val text = when {
+                    model.extreme != null && b == "heavy" -> "${fmtAmount(seg.first)}–${fmtAmount(model.extreme)} $unit"
+                    b == "extreme" -> model.extreme?.let { "${fmtAmount(it)} $unit+" }
+                    b == "threshold" -> "${fmtAmount(seg.first)}–${fmtAmount(seg.second)} $unit"
+                    else -> when (b) {
+                        "light" -> row.light
+                        "common" -> row.common
+                        "strong" -> row.strong
+                        else -> row.heavy
+                    }
+                } ?: continue
+                val here = band == b
+                val colour = tierColor(palette, b)
+                val wash by animateFloatAsState(if (here) 1f else 0f, Motion.spatial(), label = "wash")
+                Surface(
+                    onClick = { set(stepped(model, if (b == "heavy" || b == "extreme") seg.first else (seg.first + seg.second) / 2)) },
+                    color = Color.Transparent,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        Modifier
+                            .drawBehind {
+                                // The level's own colour: a spine down the left, and a wash that wipes out from it when the amount is here.
+                                if (wash > 0f) drawRect(colour.copy(alpha = 0.14f), Offset(1.dp.toPx(), 0f), Size((size.width - 1.dp.toPx()) * wash.coerceIn(0f, 1f), size.height))
+                                drawRoundRect(colour, Offset(0f, 6.dp.toPx()), Size(3.dp.toPx(), size.height - 12.dp.toPx()), CornerRadius(1.5.dp.toPx()))
+                            }
+                            .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            T(tr(BAND_WORDS.getValue(b).label), if (here) Type.smStrong else Type.sm, if (here) m.onSurface else m.onSurfaceVariant)
+                            val line = if (b != "extreme" && most != null && seg.first >= most)
+                                tr(if (rx?.otc == true) "{0}, above the label’s dose" else "{0}, above the prescribed dose", text)
+                            else text
+                            T(line, Type.caption.tabular, m.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+        Disclosure(band == "extreme") {
+            Advisories(listOf(Advice(tr(EXTREME_WARNING), label = tr("Warning"))), Modifier.padding(top = 8.dp, bottom = 8.dp), tone = palette.tierExtreme)
+        }
+        if (row.threshold != null && model.seg["threshold"] == null) {
+            T(tr("Threshold {0}: below it most people feel little.", row.threshold), Type.caption, m.onSurfaceVariant, Modifier.padding(vertical = 6.dp))
+        }
+        if (isRecreational(row.source)) {
+            val gap = if (Words.isZh) "" else " "
+            fun amount(n: Double) = "${fmtAmount(n)} $unit"
+            val line = buildString {
+                append(tr("These levels are from {0}: amounts taken recreationally.", row.source ?: ""))
+                if (model.extreme != null) append(gap + tr("Extreme is a level Oyama adds for harm reduction. The source has none: here it begins at twice where Heavy does."))
+                if (rx != null) {
+                    append(gap)
+                    append(
+                        if (rx.single != null && rx.daily != null && rx.single != rx.daily) tr("Its label gives at most {0} at a time and {1} a day.", amount(rx.single), amount(rx.daily))
+                        else if (rx.daily != null) tr("Its label gives at most {0} a day.", amount(rx.daily))
+                        else tr("Its label gives at most {0} at a time.", amount(rx.single ?: 0.0)),
+                    )
+                    if (rx.note != null) append(gap + dataText(rx.note))
+                }
+            }
+            T(line, Type.caption, m.onSurfaceVariant, Modifier.padding(vertical = 6.dp))
+            if (rx != null) Cite(listOf(dataText(rx.source) to rx.url.ifEmpty { null }), Modifier.padding(bottom = 4.dp))
+        }
+        if (footer != null) Box(Modifier.padding(top = 6.dp)) { footer() }
+    }
+}
