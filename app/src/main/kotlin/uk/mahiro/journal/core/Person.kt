@@ -90,6 +90,9 @@ object Person {
 
     private fun now() = System.currentTimeMillis().toDouble()
 
+    /** Two devices' copies as one, from syncing. */
+    fun applyMerged(p: PersonData) = commit(p)
+
     /** The medicines taken every day, newest first. */
     val medicines: List<Pair<String, String>>
         get() = if (!Features.on("medicines")) emptyList() else data.medicines.filter { it.value.on }.entries.sortedByDescending { it.value.at }.map { it.key to it.value.name }

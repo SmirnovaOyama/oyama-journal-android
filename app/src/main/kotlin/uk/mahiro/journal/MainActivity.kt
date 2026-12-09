@@ -16,6 +16,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import uk.mahiro.journal.core.Account
+import androidx.compose.runtime.snapshotFlow
+import androidx.lifecycle.lifecycleScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +48,7 @@ import uk.mahiro.journal.ui.m
 import uk.mahiro.journal.ui.screens.DisclaimerScreen
 import uk.mahiro.journal.ui.screens.EmergencyScreen
 import uk.mahiro.journal.ui.screens.HistoryScreen
+import uk.mahiro.journal.ui.screens.AccountScreen
 import uk.mahiro.journal.ui.screens.StructureScreen
 import uk.mahiro.journal.ui.screens.LockScreen
 import uk.mahiro.journal.ui.screens.EssayScreen
@@ -73,10 +77,14 @@ class MainActivity : ComponentActivity() {
         Store.open(applicationContext)
         Features.open(applicationContext)
         Vault.open(applicationContext)
+        Account.open(applicationContext)
         // A lock that asks again after so long out of sight.
         lifecycle.addObserver(LifecycleEventObserver { _, e ->
             if (e == Lifecycle.Event.ON_STOP) Vault.hidden()
-            if (e == Lifecycle.Event.ON_START) Vault.shown()
+            if (e == Lifecycle.Event.ON_START) {
+                Vault.shown()
+                Account.woke()
+            }
         })
         setContent { App() }
     }
@@ -117,6 +125,13 @@ fun App() {
         }
         ready = true
     }
+    // Syncing, once the journal is open: on its own, and a moment after anything that syncs changes.
+    LaunchedEffect(ready, Vault.shut) {
+        if (!ready || Vault.shut) return@LaunchedEffect
+        val activity = view.context as? ComponentActivity ?: return@LaunchedEffect
+        Account.start(activity.lifecycleScope)
+        snapshotFlow { listOf(Journal.data, Store.saved, Store.weightKg, Store.weightUnit, Person.data) }.collect { Account.changed() }
+    }
     // With the lock on, the app's own preview among recent apps shows nothing.
     LaunchedEffect(Vault.on) {
         if (android.os.Build.VERSION.SDK_INT >= 33) (view.context as? ComponentActivity)?.setRecentsScreenshotEnabled(!Vault.on)
@@ -154,6 +169,7 @@ fun App() {
                                         "medicines" -> MedicinesScreen()
                                         "features" -> FeaturesScreen()
                                         "privacy" -> PrivacyScreen()
+                                        "account" -> AccountScreen()
                                         "essay" -> EssayScreen()
                                         else -> DisclaimerScreen()
                                     }

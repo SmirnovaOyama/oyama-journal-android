@@ -55,6 +55,8 @@ android {
     defaultConfig {
         applicationId = "uk.mahiro.journal"
         minSdk = 26
+        // The site the account lives on; a debug build can point at a local one (-Papi=http://10.0.2.2:8787).
+        buildConfigField("String", "API", "\"${project.findProperty("api") ?: "https://journal.mahiro.uk"}\"")
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
@@ -75,6 +77,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     sourceSets["main"].assets.srcDir(web.get().asFile.resolve("assets"))

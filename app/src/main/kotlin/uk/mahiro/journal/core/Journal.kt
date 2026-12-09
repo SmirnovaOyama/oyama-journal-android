@@ -186,6 +186,9 @@ object Journal {
 
     fun remove(ids: Collection<String>) = commit(withoutDoses(data, ids))
 
+    /** The journal as syncing merged it. */
+    fun applyMerged(next: JournalData) = commit(next)
+
     private fun stamp() = System.currentTimeMillis().toDouble()
 
     fun addWeight(kg: Double, time: Long, note: String?) =
@@ -303,6 +306,8 @@ object Store {
         private set
     var langTag: String? = null
         private set
+    /** When the weight or its unit was last set, for syncing. */
+    private var weightAt = 0.0
 
     fun open(context: Context) {
         prefs = context.getSharedPreferences("oyama", Context.MODE_PRIVATE)
@@ -311,6 +316,29 @@ object Store {
         langTag = prefs.getString("lang", null)
         weightKg = prefs.getFloat("weightKg", 0f).takeIf { it > 0 }?.toDouble()
         weightUnit = prefs.getString("weightUnit", "kg") ?: "kg"
+        weightAt = prefs.getLong("weightAt", 0L).toDouble()
+    }
+
+    /** The weight as the site keeps it, or none if it was never set. */
+    fun bodyWeight(): BodyWeight? = if (weightAt == 0.0 && weightKg == null) null else BodyWeight(weightKg, weightUnit, weightAt)
+
+    /** From syncing: the weight another device set last. */
+    fun applyWeight(w: BodyWeight?) {
+        weightKg = w?.kg?.takeIf { it in 20.0..400.0 }
+        weightUnit = if (w?.unit == "lb") "lb" else "kg"
+        weightAt = w?.at ?: 0.0
+        prefs.edit().putFloat("weightKg", (weightKg ?: 0.0).toFloat()).putString("weightUnit", weightUnit).putLong("weightAt", weightAt.toLong()).apply()
+    }
+
+    /** From syncing: the saved list merged with another device's. */
+    fun applySaved(next: Map<String, SavedMark>) {
+        saved = next
+        writeSaved()
+    }
+
+    private fun stampWeight() {
+        weightAt = System.currentTimeMillis().toDouble()
+        prefs.edit().putLong("weightAt", weightAt.toLong()).apply()
     }
 
     /** The saved list and what was looked at lately: sealed with the lock, so read once it's open. */
@@ -363,11 +391,13 @@ object Store {
     fun chooseWeightUnit(u: String) {
         weightUnit = u
         prefs.edit().putString("weightUnit", u).apply()
+        stampWeight()
     }
 
     fun chooseWeight(kg: Double?) {
         weightKg = kg?.takeIf { it in 20.0..400.0 }
         prefs.edit().putFloat("weightKg", (weightKg ?: 0.0).toFloat()).apply()
+        stampWeight()
     }
 
     fun isSaved(id: String) = saved[id]?.on == true

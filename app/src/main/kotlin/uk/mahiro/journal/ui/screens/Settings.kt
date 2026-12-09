@@ -37,6 +37,7 @@ import uk.mahiro.journal.core.Journal
 import uk.mahiro.journal.core.Catalogue
 import uk.mahiro.journal.core.Person
 import uk.mahiro.journal.core.Vault
+import uk.mahiro.journal.core.Account
 import uk.mahiro.journal.core.Lang
 import uk.mahiro.journal.core.Store
 import uk.mahiro.journal.core.Words
@@ -155,9 +156,10 @@ fun SettingsScreen() {
             Column {
                 SectionTitle(tr("About you"))
                 val meds = Features.on("medicines")
-                val rows = if (meds) 4 else 3
-                SettingsRow(0, rows, tr("Body weight"), value = Store.weightKg?.let { "${num(it)} ${tr("kg")}" } ?: tr("Not set"), trailing = { Chevron() }) { weighing = true }
-                if (meds) SettingsRow(1, rows, tr("Daily medicines"), value = Person.medicines.size.let { if (it == 0) tr("None") else it.toString() }, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("medicines")) }
+                val rows = if (meds) 5 else 4
+                SettingsRow(0, rows, tr("Account"), value = Account.user?.username ?: tr("Off"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("account")) }
+                SettingsRow(1, rows, tr("Body weight"), value = Store.weightKg?.let { "${num(it)} ${tr("kg")}" } ?: tr("Not set"), trailing = { Chevron() }) { weighing = true }
+                if (meds) SettingsRow(2, rows, tr("Daily medicines"), value = Person.medicines.size.let { if (it == 0) tr("None") else it.toString() }, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("medicines")) }
                 val off = FEATURES.flatMap { it.items }.count { !Features.on(it.id) }
                 SettingsRow(rows - 2, rows, tr("Features"), value = if (off > 0) tr("{0} off", off) else tr("All on"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("features")) }
                 SettingsRow(rows - 1, rows, tr("Lock and privacy"), value = if (Vault.on) tr("Locked") else null, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("privacy")) }

@@ -32,7 +32,7 @@ registerHooks({
     // compiled by the site's own TypeScript, as its build would.
     load(url, context, nextLoad) {
         const r = nextLoad(url, context);
-        if (!url.endsWith('.ts') || !url.includes('/src/hrt/')) return r;
+        if (!url.endsWith('.ts') || !(url.includes('/src/hrt/') || url.endsWith('/src/lib/keys.ts'))) return r;
         const out = ts.transpileModule(String(r.source), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } });
         return { ...r, format: 'module', source: out.outputText };
     },
@@ -121,6 +121,25 @@ for (const id of new Set([...known, ...index.slice(0, 600).map(e => e.id)])) {
         }
     }
     Date.now = realNow;
+}
+// An account's keys (src/lib/keys.ts): what a password and a recovery key
+// make, a journal key wrapped by each, and a journal sealed with it.
+{
+    const k = await import(pathToFileURL(path.join(root, 'src/lib/keys.ts')).href);
+    const raw = new Uint8Array(32).map((_, i) => (i * 37 + 11) & 255);
+    const journalKey = await crypto.subtle.importKey('raw', raw, { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+    const username = ' Ada_Lovelace ';
+    const password = 'correct horse ✓ battery';
+    const code = 'ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345-6789';
+    const pk = await k.passwordKeys(username, password);
+    const rk = await k.recoveryKeys(code);
+    const text = JSON.stringify({ v: 1, journal: { v: 1, ingestions: [], colors: {} }, note: '日本語 ü ✓'.repeat(40) });
+    out.keys = {
+        username, password, code, key: k.b64url(raw),
+        auth: pk.auth, wrapped: await k.wrap(journalKey, pk.kek),
+        recoveryAuth: rk.auth, recoveryWrapped: await k.wrap(journalKey, rk.kek),
+        text, user: 'user-1', sealed: await k.seal(text, journalKey, 'user-1'),
+    };
 }
 out.fmt = [0.004, 0.05, 0.125, 0.5, 1, 1.25, 7.5, 12.34, 99.5, 100, 150.4, 1234.5, 25000].map(v => [v, fmtAmount(v), fmtDose(v)]);
 
