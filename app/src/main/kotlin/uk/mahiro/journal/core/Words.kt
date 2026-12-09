@@ -237,6 +237,7 @@ fun phraseList(xs: List<String>, last: String = "and"): String {
 private val EXTRA: Map<String, Pair<String, String>> = mapOf(
     "{0} d" to ("{0} 天" to "{0} 天"),
     "1 y" to ("1 年" to "1 年"),
+    "This file isn’t a journal exported from here or from PsychonautWiki Journal." to ("此檔案不是從這裡或 PsychonautWiki Journal 匯出的日誌。" to "此文件不是从这里或 PsychonautWiki Journal 导出的日志。"),
     // The lock, said of an app rather than a site with an account.
     "With the lock on, your journal, saved list, medicines, limits and products are encrypted on this device and can’t be read until the code is entered." to
         ("開啟鎖定後，日誌、收藏、藥物、上限和產品都會在此裝置上加密，輸入解鎖碼之前都無法讀取。" to "开启锁定后，日志、收藏、药物、上限和产品都会在此装置上加密，输入解锁码之前都无法读取。"),

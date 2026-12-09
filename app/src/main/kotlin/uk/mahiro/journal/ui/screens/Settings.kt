@@ -34,6 +34,7 @@ import kotlinx.coroutines.withContext
 import uk.mahiro.journal.core.FEATURES
 import uk.mahiro.journal.core.Features
 import uk.mahiro.journal.core.Journal
+import uk.mahiro.journal.core.Catalogue
 import uk.mahiro.journal.core.Person
 import uk.mahiro.journal.core.Vault
 import uk.mahiro.journal.core.Lang
@@ -125,9 +126,9 @@ fun SettingsScreen() {
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val text = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() } }.getOrNull() }
-            val added = text?.let { Journal.import(it) }
+            val added = text?.let { t -> Journal.import(t) { name -> Catalogue.resolve(name)?.let { it.id to it.name } } }
             said = when {
-                added == null -> tr("This file isn’t a journal exported from Oyama Journal.")
+                added == null -> tr("This file isn’t a journal exported from here or from PsychonautWiki Journal.")
                 added == 0 -> tr("Nothing new to import: everything in it is already here.")
                 else -> tr("Added {0}.", if (added == 1) tr("1 dose") else tr("{0} doses", added))
             }
