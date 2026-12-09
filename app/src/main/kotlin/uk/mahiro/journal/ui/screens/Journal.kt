@@ -27,6 +27,7 @@ import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -147,7 +148,9 @@ fun JournalScreen() {
     val palette = c
     var tab by rememberSaveable { mutableStateOf("log") }
     var weighing by remember { mutableStateOf(false) }
-    val tabs = listOf("log" to trSense("Log", "tab"), "stats" to tr("Stats"), "tolerance" to tr("Tolerance"), "weight" to tr("Weight"))
+    var hrtAdding by remember { mutableStateOf(false) }
+    val tabs = listOf("log" to trSense("Log", "tab"), "stats" to tr("Stats"), "tolerance" to tr("Tolerance"), "weight" to tr("Weight")) +
+        (if (Features.on("hrt")) listOf("hrt" to tr("HRT")) else emptyList())
     if (tabs.none { it.first == tab }) tab = "log"
 
     Page(
@@ -155,11 +158,7 @@ fun JournalScreen() {
         subtitle = if (sessions.isEmpty()) null else "${if (sessions.size == 1) tr("1 session") else tr("{0} sessions", sessions.size)} · ${tr("Only on this device")}",
         state = state,
         pinned = {
-            PrimaryTabRow(
-                selectedTabIndex = tabs.indexOfFirst { it.first == tab },
-                containerColor = m.surfaceContainer,
-                divider = {},
-            ) {
+            val row: @Composable () -> Unit = {
                 tabs.forEach { (id, label) ->
                     Tab(
                         selected = id == tab,
@@ -170,6 +169,9 @@ fun JournalScreen() {
                     )
                 }
             }
+            // Four fit across; a fifth, HRT, and they scroll rather than cut a word short.
+            if (tabs.size <= 4) PrimaryTabRow(selectedTabIndex = tabs.indexOfFirst { it.first == tab }, containerColor = m.surfaceContainer, divider = {}, tabs = row)
+            else PrimaryScrollableTabRow(selectedTabIndex = tabs.indexOfFirst { it.first == tab }, containerColor = m.surfaceContainer, divider = {}, edgePadding = 8.dp, tabs = row)
         },
         fab = when (tab) {
             "log" -> ({
@@ -190,6 +192,15 @@ fun JournalScreen() {
                     elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation(),
                 )
             })
+            "hrt" -> ({
+                ExtendedFloatingActionButton(
+                    text = { T(tr("Log a dose"), Type.label) },
+                    icon = { Glyph("plus", 24.dp, stroke = 2f) },
+                    onClick = { hrtAdding = true },
+                    expanded = atTop,
+                    elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation(),
+                )
+            })
             else -> null
         },
     ) {
@@ -204,6 +215,10 @@ fun JournalScreen() {
             }
             "weight" -> {
                 item(key = "panel-weight") { WeightPanel(weighing, { weighing = it }, Modifier.animateItem()) }
+                return@Page
+            }
+            "hrt" -> {
+                item(key = "panel-hrt") { HrtPanel(hrtAdding, { hrtAdding = it }, Modifier.animateItem()) }
                 return@Page
             }
         }

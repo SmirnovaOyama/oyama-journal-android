@@ -14,6 +14,8 @@ import org.junit.Assume.assumeTrue
 import org.junit.BeforeClass
 import org.junit.Test
 import uk.mahiro.journal.core.Catalogue
+import uk.mahiro.journal.core.DoseEvent
+import uk.mahiro.journal.core.simulateHrt
 import uk.mahiro.journal.core.checkPair
 import uk.mahiro.journal.core.courseOf
 import uk.mahiro.journal.core.describe
@@ -50,6 +52,38 @@ class PortTest {
         }
 
         private fun JsonElement.text(): String? = if (this is JsonNull) null else jsonPrimitive.content
+    }
+
+    @Test
+    fun hrtLevelsMatchTheSite() {
+        val all = expected?.jsonObject?.get("hrt")?.jsonObject
+        assumeTrue(all != null)
+        var worst = 0.0
+        var where = ""
+        for ((name, c) in all!!) {
+            val o = c.jsonObject
+            val events = o.getValue("events").jsonArray.map { e ->
+                val x = e.jsonObject
+                DoseEvent(
+                    x.getValue("id").jsonPrimitive.content,
+                    x.getValue("route").jsonPrimitive.content,
+                    x.getValue("timeH").jsonPrimitive.double,
+                    x.getValue("doseMG").jsonPrimitive.double,
+                    x.getValue("ester").jsonPrimitive.content,
+                    x.getValue("extras").jsonObject.mapValues { it.value.jsonPrimitive.double },
+                )
+            }
+            val born = o.getValue("born").let { if (it is JsonNull) null else it.jsonPrimitive.content.toInt() }
+            val curve = simulateHrt(events, o.getValue("kg").jsonPrimitive.double, born, o.getValue("now").jsonPrimitive.double)!!
+            for (p in o.getValue("points").jsonArray) {
+                val (t, e2, cpa) = p.jsonArray.map { it.jsonPrimitive.double }
+                for ((mine, theirs) in listOf(curve.e2At(t) to e2, curve.cpaAt(t) to cpa)) {
+                    val off = abs(mine - theirs) / maxOf(1.0, abs(theirs))
+                    if (off > worst) { worst = off; where = "$name at $t: $mine against $theirs" }
+                }
+            }
+        }
+        assertTrue("HRT levels differ from the site's: $where", worst < 1e-9)
     }
 
     @Test

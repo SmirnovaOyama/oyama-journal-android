@@ -201,6 +201,10 @@ object Journal {
         commit(data.copy(feels = list.sortedBy { it.time }))
     }
 
+    /** The HRT record, as core/Hrt.kt writes it; with `gone`, an id deleted from it. */
+    fun setHrt(hrt: JsonElement, gone: String? = null) =
+        commit(data.copy(hrt = hrt, gone = if (gone != null) data.gone + (gone to stamp()) else data.gone))
+
     fun removeFeeling(id: String) = commit(data.copy(feels = data.feels.filter { it.id != id }, gone = data.gone + (id to stamp())))
 
     fun setMeta(session: String, change: (SessionMeta) -> SessionMeta) {
