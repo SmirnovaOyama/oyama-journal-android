@@ -188,11 +188,12 @@ fun SettingsScreen() {
         item(key = "about") {
             Column {
                 SectionTitle(tr("About"))
-                SettingsRow(0, 5, tr("In an emergency"), trailing = { Chevron() }) { nav.push(Screen.Emergency) }
-                SettingsRow(1, 5, tr("Disclaimer"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("disclaimer")) }
-                SettingsRow(2, 5, tr("Show the intro again"), trailing = { Chevron() }) { Store.markOnboarded(false) }
-                SettingsRow(3, 5, tr("Website"), value = "journal.mahiro.uk", trailing = { Out() }) { openLink(context, SITE) }
-                SettingsRow(4, 5, "GitHub", value = tr("Source code"), trailing = { Out() }) { openLink(context, REPO) }
+                SettingsRow(0, 6, tr("In an emergency"), trailing = { Chevron() }) { nav.push(Screen.Emergency) }
+                SettingsRow(1, 6, tr("A Borrowed Spring"), value = tr("Essay"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("essay")) }
+                SettingsRow(2, 6, tr("Disclaimer"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("disclaimer")) }
+                SettingsRow(3, 6, tr("Show the intro again"), trailing = { Chevron() }) { Store.markOnboarded(false) }
+                SettingsRow(4, 6, tr("Website"), value = "journal.mahiro.uk", trailing = { Out() }) { openLink(context, SITE) }
+                SettingsRow(5, 6, "GitHub", value = tr("Source code"), trailing = { Out() }) { openLink(context, REPO) }
             }
         }
         item(key = "sources") { SectionTitle(tr("Sources")) }

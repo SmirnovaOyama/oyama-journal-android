@@ -10,6 +10,7 @@
 //   src/components/CareNote.tsx     → gen/Care.kt      (the kind note, and who to call)
 //   src/lib/zh-*.ts                 → assets/words/*.json
 //   public/app-icon-512-maskable.png → res/drawable-nodpi (the launcher's picture)
+//   public/essay-*.jpg              → res/drawable-nodpi (the essay's two pictures)
 //   public/data                     → assets/data, and every structure drawn
 //                                     by src/lib/molsvg.ts → assets/mol
 //
@@ -371,6 +372,7 @@ fs.writeFileSync(path.join(ktDir, 'Care.kt'), care());
 // inside the launcher's mask.
 fs.mkdirSync(path.join(out, 'res/drawable-nodpi'), { recursive: true });
 fs.copyFileSync(path.join(root, 'public/app-icon-512-maskable.png'), path.join(out, 'res/drawable-nodpi/ic_launcher_art.png'));
+for (const p of ['rain', 'autumn']) fs.copyFileSync(path.join(root, `public/essay-${p}.jpg`), path.join(out, `res/drawable-nodpi/essay_${p}.jpg`));
 await words();
 await catalogue();
 console.log(`${root} → ${path.relative(here, out)}`);

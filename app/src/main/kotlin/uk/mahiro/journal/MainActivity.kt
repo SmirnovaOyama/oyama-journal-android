@@ -46,6 +46,7 @@ import uk.mahiro.journal.ui.screens.DisclaimerScreen
 import uk.mahiro.journal.ui.screens.EmergencyScreen
 import uk.mahiro.journal.ui.screens.HistoryScreen
 import uk.mahiro.journal.ui.screens.LockScreen
+import uk.mahiro.journal.ui.screens.EssayScreen
 import uk.mahiro.journal.ui.screens.PrivacyScreen
 import uk.mahiro.journal.core.Vault
 import androidx.lifecycle.Lifecycle
@@ -151,6 +152,7 @@ fun App() {
                                         "medicines" -> MedicinesScreen()
                                         "features" -> FeaturesScreen()
                                         "privacy" -> PrivacyScreen()
+                                        "essay" -> EssayScreen()
                                         else -> DisclaimerScreen()
                                     }
                                 }
