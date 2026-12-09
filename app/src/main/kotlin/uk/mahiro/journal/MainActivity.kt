@@ -17,7 +17,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import kotlinx.coroutines.launch
-import uk.mahiro.journal.core.Watch
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.runtime.getValue
@@ -83,7 +82,7 @@ class MainActivity : ComponentActivity() {
         Vault.open(applicationContext)
         // The account the app once signed in to is gone; what it kept on the phone goes with it.
         applicationContext.deleteSharedPreferences("account")
-        Watch.open(applicationContext)
+        applicationContext.deleteSharedPreferences("watch")
         // A lock that asks again after so long out of sight.
         lifecycle.addObserver(LifecycleEventObserver { _, e ->
             if (e == Lifecycle.Event.ON_STOP) Vault.hidden()
@@ -127,15 +126,6 @@ fun App() {
             Catalogue.open(read)
         }
         ready = true
-    }
-    // A shared session, once the journal is open: kept up to date a moment after anything in it changes.
-    LaunchedEffect(ready, Vault.shut) {
-        if (!ready || Vault.shut) return@LaunchedEffect
-        val activity = view.context as? ComponentActivity ?: return@LaunchedEffect
-        Watch.start(activity.lifecycleScope)
-        launch { snapshotFlow { listOf(Journal.data.ingestions, Person.data, Store.weightKg) }.collect { Watch.changed() } }
-        // Turning the feature off stops sharing.
-        snapshotFlow { Features.on("watch") }.collect { if (!it) Watch.stop() }
     }
     // With the lock on, the app's own preview among recent apps shows nothing.
     LaunchedEffect(Vault.on) {

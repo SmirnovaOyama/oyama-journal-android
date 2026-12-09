@@ -146,7 +146,6 @@ val FEATURES: List<FeatureGroup> = listOf(
         items = listOf(
             FeatureItem(id = "patterns", label = "Days in a row", says = "Drugs that shouldn’t be stopped suddenly get a note after seven days in a row."),
             FeatureItem(id = "hrt", label = "HRT", says = "A tab in the journal for hormone therapy, feminizing or masculinizing: log doses, see the estimated hormone level over time, follow a plan, add blood tests and keep count of supplies. From Oyama’s HRT Tracker."),
-            FeatureItem(id = "watch", label = "Session watch", says = "Share a session with someone through a link, with check-ins. Turning this off stops sharing; links others send you still open."),
         ),
     ),
     FeatureGroup(

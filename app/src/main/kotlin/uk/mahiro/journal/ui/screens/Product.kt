@@ -62,6 +62,13 @@ import uk.mahiro.journal.ui.Screen
 import uk.mahiro.journal.ui.SearchField
 import uk.mahiro.journal.ui.SectionTitle
 import uk.mahiro.journal.ui.Segment
+import uk.mahiro.journal.ui.AmountRail
+import uk.mahiro.journal.ui.Advisories
+import uk.mahiro.journal.ui.Advice
+import uk.mahiro.journal.core.logWarnings
+import uk.mahiro.journal.core.recentTo
+import uk.mahiro.journal.core.PARACETAMOL_SOURCE
+import uk.mahiro.journal.core.Store
 import uk.mahiro.journal.ui.T
 import uk.mahiro.journal.ui.Tab
 import uk.mahiro.journal.ui.Toggle
@@ -153,7 +160,7 @@ fun ProductScreen(args: Screen.Product) {
         ) {
             item(key = "name") {
                 Column {
-                    Field(d.name, { draft = d.copy(name = it) }, tr("Product"), placeholder = tr("Its name, as on the box"))
+                    Block { Field(d.name, { draft = d.copy(name = it) }, tr("Product"), placeholder = tr("Its name, as on the box")) }
                     if (d.from == null) for (k in searchKnownProducts(d.name)) {
                         Segment(0, 1, Modifier.padding(top = 8.dp), onClick = { draft = draftOf(k, d.id) }, supporting = { T(knownWhat(k), Type.sm) }) {
                             T(tr("Fill in from the label of {0}", k.name), color = m.primary)
@@ -222,6 +229,13 @@ fun ProductScreen(args: Screen.Product) {
         val before = all.filter { it.t <= time }
         if (before.isEmpty()) null else sessionsOf(before).first().takeIf { time - it.end <= SESSION_GAP }
     }
+    // Each ingredient's page, and those of what was taken in the day around it, for the scales and the warnings.
+    val around = remember(all, time / 60_000) { recentTo(all, time, null) }
+    val pages = detailsOf((taken.map { it.first.substance } + around.map { it.substance } + Person.medicines.map { it.first }).distinct().filter { it in Catalogue.byId })
+    val weight = Store.weightKg
+    val warnings = if (pages == null) emptyList() else taken.flatMap { (p, total) ->
+        logWarnings(p.substance, Catalogue.byId[p.substance], pages[p.substance], total, p.unit, time, null, pages)
+    }.filter { it.source != PARACETAMOL_SOURCE }.distinctBy { it.text }
     val apap = taken.firstOrNull { it.first.substance == PARACETAMOL }
     val apapTotal = apap?.let { (p, total) -> convertAmount(total, p.unit, "mg")?.let { it + paracetamolMg(all, time, null) } }
 
@@ -292,13 +306,31 @@ fun ProductScreen(args: Screen.Product) {
         }
         item(key = "count") {
             Column {
-                Field(countText, { if (DECIMAL.matches(it)) countText = it }, if (byMl) tr("Volume (mL)") else tr("Quantity"), keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                Block { Field(countText, { if (DECIMAL.matches(it)) countText = it }, if (byMl) tr("Volume (mL)") else tr("Quantity"), keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal)) }
                 Gap(8.dp)
             }
         }
         taken.forEachIndexed { k, (p, total) ->
             item(key = "taken-" + p.substance) {
-                Segment(k, taken.size, Modifier.animateItem(), trailing = { T("${fmtAmount(total)} ${p.unit}", Type.smStrong.tabular) }) { PartName(p.substance, p.name) }
+                // By the product's route where this ingredient is documented by it, else by the first it is.
+                val rows = pages?.get(p.substance)?.doseRows?.filter { it.segments != null }
+                val row = rows?.firstOrNull { it.roa == (product.route ?: "Oral") } ?: rows?.firstOrNull()
+                val onScale = row?.let { convertAmount(total, p.unit, it.unit, weight) }
+                Block(Modifier.animateItem(), index = k, count = taken.size) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        PartName(p.substance, p.name, Modifier.weight(1f))
+                        T("${fmtAmount(total)} ${p.unit}", Type.smStrong.tabular)
+                    }
+                    if (row != null && onScale != null) AmountRail(row, onScale, Modifier.padding(top = 10.dp), sugar = p.substance == "glucose" || p.substance == "sugar", quiet = true)
+                }
+            }
+        }
+        if (warnings.isNotEmpty()) item(key = "warnings") {
+            Column(Modifier.animateItem().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val grave = warnings.filter { it.danger }
+                val mild = warnings.filter { !it.danger }
+                if (grave.isNotEmpty()) Advisories(grave.map { Advice(it.text, source = it.source?.name, url = it.source?.url) }, tone = c.danger)
+                if (mild.isNotEmpty()) Advisories(mild.map { Advice(it.text, source = it.source?.name, url = it.source?.url) })
             }
         }
         if (apapTotal != null && Features.on("paracetamol")) item(key = "apap") {

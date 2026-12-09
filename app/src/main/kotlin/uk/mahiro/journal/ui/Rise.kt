@@ -1,5 +1,10 @@
 package uk.mahiro.journal.ui
 
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
@@ -59,5 +64,26 @@ fun Modifier.arrives(key: Any?, first: Boolean = false, by: Dp = 12.dp): Modifie
             alpha = (v * 1.25f).coerceAtMost(1f)
             translationY = by.toPx() * (1f - v)
         }
+    }
+}
+
+/* A warning does not rise: it would come up at the reader like a notice
+   sliding in. Its words stay where they are and come into focus, the old
+   ones gone first. */
+
+/** Words changing in place: the old fade out, the new fade in after them. */
+fun settleThrough(): ContentTransform = ContentTransform(
+    fadeIn(tween(320, 90, Tok.easeOut)),
+    fadeOut(tween(110)),
+    sizeTransform = SizeTransform(clip = false),
+)
+
+/** For what an AnimatedContent or AnimatedVisibility shows: blurred as it enters or leaves, sharp once there. */
+@Composable
+fun AnimatedVisibilityScope.focusing(by: Dp = 5.dp): Modifier {
+    val haze by transition.animateFloat({ tween(440, easing = Tok.easeOut) }, label = "focus") { if (it == EnterExitState.Visible) 0f else 1f }
+    return Modifier.graphicsLayer {
+        val r = by.toPx() * haze
+        renderEffect = if (r > 0.6f) BlurEffect(r, r, TileMode.Decal) else null
     }
 }

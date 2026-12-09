@@ -55,14 +55,16 @@ android {
     defaultConfig {
         applicationId = "uk.mahiro.journal"
         minSdk = 26
-        // The site the account lives on; a debug build can point at a local one (-Papi=http://10.0.2.2:8787).
-        buildConfigField("String", "API", "\"${project.findProperty("api") ?: "https://journal.mahiro.uk"}\"")
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
     }
 
     buildTypes {
+        debug {
+            // A second copy beside the installed one, with data of its own: ./gradlew :app:installDebug -Pbeside
+            if (project.hasProperty("beside")) applicationIdSuffix = ".beside"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

@@ -267,11 +267,16 @@ fun StatsPanel(now: Long, modifier: Modifier = Modifier) {
                 Gap(8.dp)
                 for ((k, r) in top) {
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { nav.push(Screen.History(k)) }.padding(vertical = 6.dp),
+                        // The pressed wash reaches a little past the words on both sides, which stay in line with the title.
+                        Modifier.layout { measurable, constraints ->
+                            val out = 10.dp.roundToPx()
+                            val p = measurable.measure(constraints.copy(maxWidth = constraints.maxWidth + 2 * out, minWidth = 0))
+                            layout(constraints.maxWidth, p.height) { p.place(-out, 0) }
+                        }.clip(RoundedCornerShape(10.dp)).clickable { nav.push(Screen.History(k)) }.padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        T(r.name, Type.caption, m.onSurfaceVariant, Modifier.width(96.dp), maxLines = 1)
+                        T(r.name, Type.caption, m.onSurfaceVariant, Modifier.width(104.dp), maxLines = 1)
                         ShareBar(r.sessions.toDouble() / most.second.sessions, Journal.color(k), Modifier.weight(1f))
                         T(r.sessions.toString(), Type.caption.tabular, m.onSurfaceVariant, Modifier.width(24.dp))
                     }

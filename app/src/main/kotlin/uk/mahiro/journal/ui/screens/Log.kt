@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -51,11 +52,9 @@ import uk.mahiro.journal.core.Ingestion
 import uk.mahiro.journal.core.Journal
 import uk.mahiro.journal.core.SESSION_GAP
 import uk.mahiro.journal.core.Store
-import uk.mahiro.journal.core.bandOf
 import uk.mahiro.journal.core.clockOf
 import uk.mahiro.journal.core.convertAmount
 import uk.mahiro.journal.core.dayLabel
-import uk.mahiro.journal.core.doseModel
 import uk.mahiro.journal.core.doseText
 import uk.mahiro.journal.core.fmtAmount
 import uk.mahiro.journal.core.isPerKg
@@ -81,7 +80,6 @@ import uk.mahiro.journal.core.tr
 import uk.mahiro.journal.core.unitText
 import uk.mahiro.journal.ui.Advice
 import uk.mahiro.journal.ui.Advisories
-import uk.mahiro.journal.ui.BAND_WORDS
 import uk.mahiro.journal.ui.Block
 import uk.mahiro.journal.ui.dayMonth
 import uk.mahiro.journal.ui.Btn
@@ -99,8 +97,7 @@ import uk.mahiro.journal.ui.SearchField
 import uk.mahiro.journal.ui.SectionTitle
 import uk.mahiro.journal.ui.Segment
 import uk.mahiro.journal.ui.SubstanceRow
-import uk.mahiro.journal.ui.lift
-import uk.mahiro.journal.ui.riseThrough
+import uk.mahiro.journal.ui.AmountRail
 import uk.mahiro.journal.ui.T
 import uk.mahiro.journal.ui.Tab
 import uk.mahiro.journal.ui.Toggle
@@ -108,7 +105,6 @@ import uk.mahiro.journal.ui.Type
 import uk.mahiro.journal.ui.c
 import uk.mahiro.journal.ui.m
 import uk.mahiro.journal.ui.tabular
-import uk.mahiro.journal.ui.tierColor
 import java.util.Calendar
 import java.util.TimeZone
 import kotlin.math.abs
@@ -191,7 +187,6 @@ fun LogScreen(args: Screen.Log) {
     val doseOk = amount.isBlank() || dose != null
     val weight = Store.weightKg
     val inRowUnit = if (row != null && dose != null) convertAmount(dose, unit, row.unit, weight) else null
-    val band = if (row?.segments != null && inRowUnit != null) bandOf(doseModel(row, sugar = detail?.id == "glucose" || detail?.id == "sugar"), inRowUnit) else null
     val perKg = if (weight != null && dose != null && dose > 0 && MASS.matches(unit.substringBefore('/').trim()) && !isPerKg(unit)) {
         tr("{0} {1}/kg at {2}", fmtAmount(dose / weight), unitText(unit), "${num(weight)} ${tr("kg")}")
     } else null
@@ -328,6 +323,7 @@ fun LogScreen(args: Screen.Log) {
             }
         }
         item(key = "amount") {
+            val focus = LocalFocusManager.current
             Column {
                 SectionTitle(tr("Amount"))
                 Block(index = 0, count = 2) {
@@ -336,11 +332,19 @@ fun LogScreen(args: Screen.Log) {
                         placeholder = tr("Optional"),
                         suffix = unit.takeIf { it.isNotEmpty() }?.let { unitText(it) },
                         keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        bare = true,
                     )
-                    // Where the amount falls on this route's scale, in the scale's own colour.
-                    val up = lift()
-                    AnimatedContent(band, transitionSpec = { riseThrough(up) }, label = "band") { b ->
-                        if (b != null) T(tr(BAND_WORDS.getValue(b).label), Type.smStrong, tierColor(palette, b), Modifier.padding(top = 8.dp))
+                    // Where the amount falls on this route's scale. The rail sets the amount as well as showing it.
+                    if (row?.segments != null) AmountRail(
+                        row, inRowUnit, Modifier.padding(top = 12.dp),
+                        sugar = detail?.id == "glucose" || detail?.id == "sugar",
+                    ) { picked ->
+                        // The rail writes the amount now, so the keyboard and the caret leave the field.
+                        focus.clearFocus()
+                        // In the unit already chosen where the two convert; otherwise in the scale's own.
+                        val mine = convertAmount(picked, row.unit, unit, weight)
+                        if (mine == null) unit = row.unit
+                        amount = java.math.BigDecimal(mine ?: picked).round(java.math.MathContext(4)).stripTrailingZeros().toPlainString()
                     }
                     perKg?.let { T(it, Type.caption.tabular, m.onSurfaceVariant, Modifier.padding(top = 4.dp)) }
                     // A liquid made of it (Volumetric) is measured in mL in the product form.

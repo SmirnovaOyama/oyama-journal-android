@@ -2,6 +2,12 @@
 
 package uk.mahiro.journal.ui
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.geometry.Size
+import androidx.compose.foundation.border
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -192,6 +198,12 @@ fun Toggle(checked: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) 
 
 /* ── fields ──────────────────────────────────────────────────────────── */
 
+/* A field as the site writes one (.input-base): no box. A hairline under the
+   words, and an ink stroke drawn over it from left to right when the field
+   is being written in or holds something. Nothing lights up. Several lines
+   don't sit on one rule, so a text area keeps a box: a hairline that darkens
+   to the text's colour on focus. `bare` leaves the label off the top and
+   writes it where the words will go (a field that sits in a row of its own). */
 @Composable
 fun Field(
     value: String,
@@ -205,25 +217,48 @@ fun Field(
     singleLine: Boolean = true,
     minLines: Int = 1,
     onDone: (() -> Unit)? = null,
+    bare: Boolean = false,
 ) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        modifier = modifier.fillMaxWidth(),
-        label = { T(label, LocalTextStyleOrBody()) },
-        placeholder = placeholder?.let { { T(it, Type.body) } },
-        suffix = suffix?.let { { T(it, Type.body) } },
-        supportingText = supporting?.let { { T(it, Type.caption) } },
-        keyboardOptions = keyboard,
-        keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
-        singleLine = singleLine,
-        minLines = minLines,
-        shape = RoundedCornerShape(16.dp),
-    )
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val area = !singleLine || minLines > 1
+    val run by animateFloatAsState(if (focused || value.isNotEmpty()) 1f else 0f, Motion.ink(), label = "ink")
+    val rule = c.inkRuleColor
+    val ink = c.inkRunColor
+    val edge by animateColorAsState(if (focused) m.onSurface else m.outlineVariant, label = "edge")
+    val hint = placeholder ?: if (bare) label else ""
+    Column(modifier.fillMaxWidth()) {
+        if (!bare) T(label, Type.caption, m.onSurfaceVariant)
+        BasicTextField(
+            value = value,
+            onValueChange = onChange,
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = label }.then(
+                if (area) Modifier.padding(top = if (bare) 0.dp else 6.dp).border(1.dp, edge, RoundedCornerShape(12.dp)).padding(12.dp)
+                else Modifier.heightIn(min = 44.dp).drawBehind {
+                    drawRect(rule, Offset(0f, size.height - 3.dp.toPx()), Size(size.width, 1.dp.toPx()))
+                    if (run > 0f) drawRect(ink, Offset(0f, size.height - 3.5.dp.toPx()), Size(size.width * run, 1.5.dp.toPx()))
+                }.padding(top = 10.dp, bottom = 8.dp),
+            ),
+            textStyle = Type.body.copy(color = m.onSurface),
+            keyboardOptions = keyboard,
+            keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
+            singleLine = singleLine,
+            minLines = minLines,
+            interactionSource = source,
+            cursorBrush = SolidColor(m.primary),
+            decorationBox = { inner ->
+                Row(verticalAlignment = if (area) Alignment.Top else Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        if (value.isEmpty() && hint.isNotEmpty()) T(hint, Type.body, c.textMuted, maxLines = if (area) 3 else 1)
+                        inner()
+                    }
+                    if (suffix != null) T(suffix, Type.body, m.onSurfaceVariant, Modifier.padding(start = 8.dp))
+                }
+            },
+        )
+        if (supporting != null) T(supporting, Type.caption, m.onSurfaceVariant, Modifier.padding(top = 4.dp))
+    }
 }
-
-@Composable
-private fun LocalTextStyleOrBody(): TextStyle = androidx.compose.material3.LocalTextStyle.current
 
 /** Material's search bar, kept in the page: what's typed filters the list under it in place. */
 @Composable

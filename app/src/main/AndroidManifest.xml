@@ -4,8 +4,6 @@
     <!-- The emergency page's position, asked for only when "My location" is pressed. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <!-- An account's sync, and only that: the journal itself is read from the app. -->
-    <uses-permission android:name="android.permission.INTERNET" />
     <!-- The compression beat's buzz. -->
     <uses-permission android:name="android.permission.VIBRATE" />
 

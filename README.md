@@ -86,8 +86,7 @@ Web): doses, weighings, HRT records, medicines, limits and products.
 ## What is not, yet
 
 - The site's account and its sync between devices.
-- Watching someone's shared session: the link opens on the website. Sharing
-  your own works here.
+- Sharing a session with someone watching, and watching someone else's.
 - The HRT tracker's calibration to blood tests, its plan and its supplies.
 
 The journal reads and writes the same export file as the site.

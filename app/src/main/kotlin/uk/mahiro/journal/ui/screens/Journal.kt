@@ -382,7 +382,6 @@ fun SessionScreen(id: String) {
         }
         if (Features.on("feelings")) item(key = "feelings") { Feelings(s, live = !over) }
         // The session going on, shared with someone trusted.
-        if (Features.on("watch") && now - s.end <= SESSION_GAP && s.id == sessionsOf(all).firstOrNull()?.id) item(key = "watch") { ShareNight() }
         item(key = "rating") {
             Column {
                 SectionTitle(tr("How was it"))
@@ -459,9 +458,9 @@ private fun Feelings(s: Session, live: Boolean) {
                 FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     for (r in RATINGS) Chip(r, on = rating == r) { rating = if (rating == r) null else r }
                 }
-                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Field(note, { note = it }, tr("A few words"), Modifier.weight(1f), onDone = { save() })
-                    Btn(tr("Note it"), Modifier.padding(start = 8.dp), BtnKind.Text, enabled = ready) { save() }
+                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Bottom) {
+                    Field(note, { note = it }, tr("A few words"), Modifier.weight(1f), onDone = { save() }, bare = true)
+                    Btn(tr("Note it"), Modifier.padding(start = 12.dp), BtnKind.Text, enabled = ready) { save() }
                 }
                 if (!live) WhenRow(time, { time = it }, Modifier.padding(top = 8.dp))
             }
