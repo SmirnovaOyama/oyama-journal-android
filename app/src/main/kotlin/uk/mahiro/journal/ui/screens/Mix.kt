@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.InputChip
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uk.mahiro.journal.core.Catalogue
+import uk.mahiro.journal.core.Person
 import uk.mahiro.journal.core.Detail
 import uk.mahiro.journal.core.Entry
 import uk.mahiro.journal.core.PairResult
@@ -64,10 +67,12 @@ import uk.mahiro.journal.ui.m
 private val EXAMPLES = listOf("alcohol" to "ketamine", "mdma" to "lsd", "alprazolam" to "oxycodone", "cocaine" to "alcohol", "cannabis" to "mdma")
 
 /** Every pair among the chosen, most serious first. */
-fun pairsAmong(chosen: List<Entry>, details: Map<String, Detail?>): List<PairResult> {
+fun pairsAmong(chosen: List<Entry>, details: Map<String, Detail?>, daily: List<Entry> = emptyList()): List<PairResult> {
     val out = ArrayList<PairResult>()
-    for (i in chosen.indices) for (j in i + 1 until chosen.size) {
-        out += checkPair(chosen[i], chosen[j], details[chosen[i].id], details[chosen[j].id], Catalogue.matrix)
+    for (i in chosen.indices) {
+        for (j in i + 1 until chosen.size) out += checkPair(chosen[i], chosen[j], details[chosen[i].id], details[chosen[j].id], Catalogue.matrix)
+        // The medicines taken every day are on the table without being put there.
+        for (d in daily) out += checkPair(chosen[i], d, details[chosen[i].id], details[d.id], Catalogue.matrix)
     }
     return out.sortedByDescending { rank(it.verdict) }
 }
@@ -88,7 +93,8 @@ fun MixScreen(start: List<String>) {
     var q by rememberSaveable { mutableStateOf("") }
     val chosen = ids.mapNotNull { Catalogue.byId[it] }
     val hits = remember(q, ids) { if (q.isBlank()) emptyList() else search(Catalogue.index, q, 30).filter { it.entry.learn != true && it.entry.id !in ids }.take(6) }
-    val details = detailsOf(if (chosen.isEmpty()) EXAMPLES.flatMap { listOf(it.first, it.second) }.distinct() else ids)
+    val daily = Person.medicines.mapNotNull { Catalogue.byId[it.first] }.filter { it.id !in ids }
+    val details = detailsOf(if (chosen.isEmpty()) EXAMPLES.flatMap { listOf(it.first, it.second) }.distinct() else (ids + daily.map { it.id }).distinct())
     val palette = c
 
     Page(
@@ -125,6 +131,15 @@ fun MixScreen(start: List<String>) {
             }
             return@Page
         }
+        if (daily.isNotEmpty()) item(key = "daily") {
+            Column(Modifier.animateItem().padding(bottom = 8.dp)) {
+                T(tr("Taken every day"), Type.caption, m.onSurfaceVariant, Modifier.padding(start = 4.dp, bottom = 4.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (e in daily) AssistChip(onClick = { nav.push(Screen.Substance(e.id)) }, label = { T(nameOf(e), Type.label, maxLines = 1) })
+                    TextButton(onClick = { nav.push(Screen.SettingsPage("medicines")) }) { T(tr("Change"), Type.label) }
+                }
+            }
+        }
         when {
             chosen.isEmpty() -> {
                 item(key = "intro") { T(tr("Add everything you plan to take, alcohol and medicines included."), Type.sm, m.onSurfaceVariant, Modifier.animateItem().padding(horizontal = 16.dp, vertical = 12.dp)) }
@@ -142,7 +157,7 @@ fun MixScreen(start: List<String>) {
                     ) { T("${nameOf(ea)} ${tr("and")} ${nameOf(eb)}") }
                 }
             }
-            chosen.size == 1 -> item(key = "one") {
+            chosen.size == 1 && daily.isEmpty() -> item(key = "one") {
                 T(tr("Add another substance to check the combination."), Type.sm, m.onSurfaceVariant, Modifier.animateItem().padding(horizontal = 16.dp, vertical = 12.dp))
             }
             details == null -> item(key = "checking") {
@@ -152,7 +167,7 @@ fun MixScreen(start: List<String>) {
                 }
             }
             else -> {
-                val pairs = pairsAmong(chosen, details)
+                val pairs = pairsAmong(chosen, details, daily)
                 val top = pairs.first()
                 val words = VERDICT.getValue(top.verdict)
                 val tone = verdictColor(palette, top.verdict)
@@ -160,7 +175,7 @@ fun MixScreen(start: List<String>) {
                     // The answer, on a quiet wash of its own colour.
                     Block(Modifier.animateItem().padding(top = 4.dp, bottom = 12.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            for (e in chosen.take(5)) Molecule(e.id, 44.dp)
+                            for (e in (chosen + daily).take(5)) Molecule(e.id, 44.dp)
                         }
                         if (pairs.size > 1) T(tr("The most serious of {0} pairs", pairs.size), Type.caption, m.onSurfaceVariant, Modifier.padding(top = 12.dp))
                         T(tr(words.label), Type.headline, tone, Modifier.padding(top = if (pairs.size > 1) 0.dp else 12.dp))

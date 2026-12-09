@@ -60,6 +60,11 @@ import uk.mahiro.journal.core.doseText
 import uk.mahiro.journal.core.fmtAmount
 import uk.mahiro.journal.core.isPerKg
 import uk.mahiro.journal.core.logWarnings
+import uk.mahiro.journal.core.olderThanDay
+import uk.mahiro.journal.core.Features
+import uk.mahiro.journal.core.Person
+import uk.mahiro.journal.core.knownWhat
+import uk.mahiro.journal.core.searchKnownProducts
 import uk.mahiro.journal.core.nameOf
 import uk.mahiro.journal.core.newId
 import uk.mahiro.journal.core.num
@@ -193,7 +198,9 @@ fun LogScreen(args: Screen.Log) {
         if (before.isEmpty()) null else sessionsOf(before).first().takeIf { time - it.end <= SESSION_GAP }
     }
     val around = remember(all, time / 60_000, editing?.id) { recentTo(all, time, editing?.id) }
-    val others = detailsOf(((joins?.let { substancesOf(it) } ?: emptyList()) + around.map { it.substance }).distinct().filter { it in Catalogue.byId })
+    // And what reaches further back than a day: the medicines taken every day, and whatever may still be at work.
+    val older = remember(all, time / 3_600_000, editing?.id) { if (Features.on("lingering")) olderThanDay(all, time, editing?.id) else emptyList() }
+    val others = detailsOf(((joins?.let { substancesOf(it) } ?: emptyList()) + around.map { it.substance } + older + Person.medicines.map { it.first }).distinct().filter { it in Catalogue.byId })
     val joinsOver = joins != null && others != null && sessionOver(joins, others, time)
     val warnings = if (key.isEmpty() || loading) emptyList() else logWarnings(key, entry, detail, dose, unit, time, editing?.id, others ?: emptyMap())
     val ready = key.isNotEmpty() && !loading && doseOk && route.isNotEmpty()
@@ -252,6 +259,18 @@ fun LogScreen(args: Screen.Log) {
             val hits = if (q.isBlank()) emptyList() else search(Catalogue.index, q, 30).filter { it.entry.learn != true }.take(8)
             val rows = hits.size + if (q.isBlank()) 0 else 1
             item(key = "gap") { Box(Modifier.padding(top = 8.dp)) }
+            if (q.isBlank() && Features.on("products")) item(key = "product") {
+                Btn(tr("A product with several ingredients"), Modifier.animateItem(), BtnKind.Text) { nav.push(Screen.Product(join = args.join)) }
+            }
+            // A box the journal knows, opened in the product form.
+            if (Features.on("products")) {
+                val boxes = searchKnownProducts(q)
+                boxes.forEachIndexed { k, p ->
+                    item(key = "box-" + p.id) {
+                        Segment(k, boxes.size, Modifier.animateItem().padding(bottom = if (k == boxes.size - 1) 8.dp else 0.dp), onClick = { nav.push(Screen.Product("known:" + p.id, args.join)) }, supporting = { T(knownWhat(p), Type.sm) }) { T(p.name) }
+                    }
+                }
+            }
             if (q.isBlank()) {
                 // Before anything is typed: what was logged or looked at lately, one tap away.
                 val lately = (Journal.data.ingestions.sortedByDescending { it.time }.map { it.substance } + Store.recent + Store.savedIds).distinct().mapNotNull { Catalogue.byId[it] }.take(6)
@@ -285,6 +304,9 @@ fun LogScreen(args: Screen.Log) {
                 if (mild.isNotEmpty()) Advisories(mild.map { Advice(it.text, source = it.source?.name, url = it.source?.url) })
             }
         }
+        if (editing == null && key.isNotEmpty() && Features.on("limits") && Person.limit(key) == null) item(key = "set-limit") {
+            Btn(tr("Set a limit for {0}", entry?.let { nameOf(it) } ?: key), kind = BtnKind.Text, modifier = Modifier.animateItem()) { nav.push(Screen.History(key)) }
+        }
         item(key = "route") {
             Column {
                 SectionTitle(tr("Route"))
@@ -314,6 +336,12 @@ fun LogScreen(args: Screen.Log) {
                         if (b != null) T(tr(BAND_WORDS.getValue(b).label), Type.smStrong, tierColor(palette, b), Modifier.padding(top = 8.dp))
                     }
                     perKg?.let { T(it, Type.caption.tabular, m.onSurfaceVariant, Modifier.padding(top = 4.dp)) }
+                    // A liquid made of it (Volumetric) is measured in mL in the product form.
+                    if (editing == null && Features.on("products")) {
+                        for (l in Person.products.filter { p -> p.per == "mL" && p.parts.any { it.substance == key } }) {
+                            Btn(tr("Measure it from {0}", l.name), Modifier.padding(top = 4.dp), BtnKind.Text) { nav.push(Screen.Product(l.id, args.join)) }
+                        }
+                    }
                     if (row != null && isPerKg(row.unit) && weight == null) {
                         Footnote(tr("Doses for this are per kilogram. With your body weight set in Settings, you can see how this amount compares."), Modifier.padding(top = 8.dp))
                     }

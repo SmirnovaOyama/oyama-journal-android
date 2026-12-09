@@ -84,6 +84,69 @@ fun paracetamolMg(list: List<Ingestion>, time: Long, skipId: String?): Double =
 
 fun gramsText(mg: Double) = if (mg >= 1000) "${fmtAmount(mg / 1000)} g" else "${fmtAmount(mg)} mg"
 
+/* ── how long a drug stays ──────────────────────────────────────────────
+   Some drugs are still at work long after a day: an antidepressant with a
+   half-life of days, an MAOI whose effect outlasts the drug itself. A dose
+   stays in reckoning for five half-lives, for a day at the least and three
+   weeks at the most; where a label gives a longer wait, the label's. */
+
+const val LINGER_DAYS = 35
+private const val HOUR = 3_600_000L
+private val HALF_SPAN = Regex("""(\d+(?:\.\d+)?)(?:\s*[–-]\s*(\d+(?:\.\d+)?))?\)?\s*(minutes?|mins?|hours?|hrs?|h|days?|d|weeks?)\b""", RegexOption.IGNORE_CASE)
+
+/** The first half-life a line gives, at its upper end, in hours. */
+fun halfLifeHours(says: String?): Double? {
+    val m = says?.let { HALF_SPAN.find(it) } ?: return null
+    val v = m.groupValues[2].ifEmpty { m.groupValues[1] }.toDoubleOrNull() ?: return null
+    val u = m.groupValues[3].lowercase()
+    val k = when { u.startsWith("min") -> 1 / 60.0; u[0] == 'h' -> 1.0; u[0] == 'd' -> 24.0; u[0] == 'w' -> 168.0; else -> return null }
+    return v * k
+}
+
+/** Waits a label gives that the half-life wouldn't, in days. */
+private val WAITS = mapOf("fluoxetine" to 35, "phenelzine" to 14, "isocarboxazid" to 14, "tranylcypromine" to 14, "selegiline" to 14, "iproniazid" to 14, "nialamide" to 14, "pargyline" to 14)
+
+fun lingerHours(id: String, detail: Detail?): Double {
+    WAITS[id]?.let { return it * 24.0 }
+    val half = halfLifeHours(detail?.halfLife) ?: return 24.0
+    return min(21 * 24.0, max(24.0, half * 5))
+}
+
+/** Substances logged more than a day and less than LINGER_DAYS before `time`. */
+fun olderThanDay(list: List<Ingestion>, time: Long, skip: String?): List<String> =
+    list.filter { it.id != skip && time - it.t > DAY && time - it.t <= LINGER_DAYS * DAY }.map { it.substance }.distinct()
+
+/** The doses logged more than a day before `time` whose drug may still be at work then: the latest of each substance. */
+fun lingering(list: List<Ingestion>, details: Map<String, Detail?>, time: Long, skip: String?): List<Ingestion> {
+    val latest = LinkedHashMap<String, Ingestion>()
+    for (i in list) {
+        if (i.id == skip) continue
+        val ago = time - i.t
+        if (ago <= DAY || ago > LINGER_DAYS * DAY) continue
+        if (ago >= lingerHours(i.substance, details[i.substance]) * HOUR) continue
+        val had = latest[i.substance]
+        if (had == null || had.t < i.t) latest[i.substance] = i
+    }
+    return latest.values.toList()
+}
+
+/** The night a dose at `time` would belong to. */
+fun nightOf(list: List<Ingestion>, time: Long, skip: String?): List<Ingestion> {
+    val probe = Ingestion(id = "\u0000probe", substance = "", time = time.toDouble())
+    val s = sessionsOf(list.filter { it.id != skip } + probe).firstOrNull { x -> x.ingestions.any { it.id == probe.id } }
+    return s?.ingestions?.filter { it.id != probe.id } ?: emptyList()
+}
+
+/** How much of a substance the night already holds, in `unit`. */
+fun nightTotal(list: List<Ingestion>, substance: String, time: Long, unit: String, skip: String?): Double =
+    nightOf(list, time, skip).filter { it.substance == substance }.sumOf { i -> i.dose?.let { convertAmount(it, i.unit, unit) } ?: 0.0 }
+
+/** When a substance was last taken on a night before this one, or null. */
+fun lastNightOf(list: List<Ingestion>, substance: String, time: Long, skip: String?): Long? {
+    val tonight = nightOf(list, time, skip).map { it.id }.toSet()
+    return list.filter { it.substance == substance && it.id != skip && it.id !in tonight && it.t < time }.maxOfOrNull { it.t }
+}
+
 /* ── what a new dose is met with ──────────────────────────────────────── */
 
 class LogWarning(val text: String, val danger: Boolean, val source: NamedLink? = null)
@@ -109,7 +172,20 @@ fun logWarnings(
 ): List<LogWarning> {
     val out = ArrayList<LogWarning>()
     val all = Journal.data.ingestions
-    if (key == PARACETAMOL) {
+    val shown = entry?.let { nameOf(it) } ?: key
+    // The limits set while sober, said back.
+    val limit = Person.limit(key)
+    if (limit?.max != null && limit.unit != null) {
+        val mine = dose?.let { convertAmount(it, unit.ifEmpty { limit.unit }, limit.unit) } ?: 0.0
+        val total = nightTotal(all, key, time, limit.unit, editing) + mine
+        if (total > limit.max) out += LogWarning(tr("Your limit for {2} is {0} {1} per session. With this dose, you’d be at {3} {1}.", fmtAmount(limit.max), unitText(limit.unit), shown, fmtAmount(total)), danger = false)
+    }
+    if (limit?.gap != null) {
+        val last = lastNightOf(all, key, time, editing)
+        if (last != null && time - last < limit.gap * DAY)
+            out += LogWarning(tr("You set {0} days between sessions of {1}. The last was {2} ago.", limit.gap, shown, formatMinutes(max(1.0, ((time - last) / 60_000.0).roundToInt().toDouble()))), danger = false)
+    }
+    if (key == PARACETAMOL && Features.on("paracetamol")) {
         val mine = dose?.let { convertAmount(it, unit.ifEmpty { "mg" }, "mg") } ?: 0.0
         val total = paracetamolMg(all, time, editing) + mine
         if (total > PARACETAMOL_DAY_MG) {
@@ -154,6 +230,26 @@ fun logWarnings(
     pairs.filter { rank(it.verdict) >= rank("Caution") }.sortedByDescending { rank(it.verdict) }.groupBy { it.verdict }.forEach { (verdict, ps) ->
         val v = VERDICT.getValue(verdict)
         out += LogWarning(tr("{0} with {1}, taken in the last 24 hours. {2}", tr(v.label), phraseList(ps.map { nameOf(it.b) }), tr(v.meaning)), danger = v.tone == "danger")
+    }
+    // A medicine taken every day counts as taken today. Then what was logged days ago and may still be at work.
+    val further = ArrayList<Pair<PairResult, Long?>>()
+    for ((id, _) in Person.medicines) {
+        val other = Catalogue.byId[id] ?: continue
+        if (other.id == entry.id || !seen.add(other.id)) continue
+        further += checkPair(entry, other, detail, others[other.id], Catalogue.matrix) to null
+    }
+    if (Features.on("lingering")) for (i in lingering(all, others, time, editing)) {
+        val other = Catalogue.byId[i.substance] ?: continue
+        if (other.id == entry.id || !seen.add(other.id)) continue
+        further += checkPair(entry, other, detail, others[other.id], Catalogue.matrix) to ((time - i.t) / 60_000)
+    }
+    further.filter { rank(it.first.verdict) >= rank("Caution") }.sortedByDescending { rank(it.first.verdict) }.forEach { (p, ago) ->
+        val v = VERDICT.getValue(p.verdict)
+        out += LogWarning(
+            if (ago == null) tr("{0} with {1}, which you take every day. {2}", tr(v.label), nameOf(p.b), tr(v.meaning))
+            else tr("{0} with {1}, taken {2} ago and probably still active. {3}", tr(v.label), nameOf(p.b), formatMinutes(ago.toDouble()), tr(v.meaning)),
+            danger = v.tone == "danger",
+        )
     }
     return out
 }

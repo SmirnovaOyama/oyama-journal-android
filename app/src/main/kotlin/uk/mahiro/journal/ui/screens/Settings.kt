@@ -31,7 +31,10 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uk.mahiro.journal.core.FEATURES
+import uk.mahiro.journal.core.Features
 import uk.mahiro.journal.core.Journal
+import uk.mahiro.journal.core.Person
 import uk.mahiro.journal.core.Lang
 import uk.mahiro.journal.core.Store
 import uk.mahiro.journal.core.Words
@@ -149,7 +152,13 @@ fun SettingsScreen() {
         item(key = "you") {
             Column {
                 SectionTitle(tr("About you"))
-                SettingsRow(0, 1, tr("Body weight"), value = Store.weightKg?.let { "${num(it)} ${tr("kg")}" } ?: tr("Not set"), trailing = { Chevron() }) { weighing = true }
+                val meds = Features.on("medicines")
+                val rows = if (meds) 3 else 2
+                SettingsRow(0, rows, tr("Body weight"), value = Store.weightKg?.let { "${num(it)} ${tr("kg")}" } ?: tr("Not set"), trailing = { Chevron() }) { weighing = true }
+                if (meds) SettingsRow(1, rows, tr("Daily medicines"), value = Person.medicines.size.let { if (it == 0) tr("None") else it.toString() }, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("medicines")) }
+                val off = FEATURES.flatMap { it.items }.count { !Features.on(it.id) }
+                SettingsRow(rows - 1, rows, tr("Features"), value = if (off > 0) tr("{0} off", off) else tr("All on"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("features")) }
+                if (meds) Footnote(tr("Your medicines are treated as already taken in every mix check and in the dose form."), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             }
         }
         item(key = "journal") {

@@ -45,6 +45,9 @@ import uk.mahiro.journal.ui.m
 import uk.mahiro.journal.ui.screens.DisclaimerScreen
 import uk.mahiro.journal.ui.screens.EmergencyScreen
 import uk.mahiro.journal.ui.screens.HistoryScreen
+import uk.mahiro.journal.ui.screens.ProductScreen
+import uk.mahiro.journal.ui.screens.MedicinesScreen
+import uk.mahiro.journal.ui.screens.FeaturesScreen
 import uk.mahiro.journal.ui.screens.JournalScreen
 import uk.mahiro.journal.ui.screens.KindScreen
 import uk.mahiro.journal.ui.screens.LogScreen
@@ -116,9 +119,14 @@ fun App() {
                                     is Screen.Kind -> KindScreen(screen.id)
                                     is Screen.Session -> SessionScreen(screen.id)
                                     is Screen.History -> HistoryScreen(screen.id)
+                                    is Screen.Product -> ProductScreen(screen)
                                     is Screen.Log -> LogScreen(screen)
                                     Screen.Emergency -> EmergencyScreen()
-                                    is Screen.SettingsPage -> DisclaimerScreen()
+                                    is Screen.SettingsPage -> when (screen.which) {
+                                        "medicines" -> MedicinesScreen()
+                                        "features" -> FeaturesScreen()
+                                        else -> DisclaimerScreen()
+                                    }
                                 }
                             }
                         }
