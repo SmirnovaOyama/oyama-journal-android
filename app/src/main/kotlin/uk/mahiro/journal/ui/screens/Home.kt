@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,7 +18,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -62,7 +60,6 @@ import uk.mahiro.journal.ui.Type
 import uk.mahiro.journal.ui.m
 import uk.mahiro.journal.ui.tabular
 
-private val QUICK = listOf("alcohol", "caffeine", "monster-energy", "coffee", "nicotine", "estradiol-valerate", "melatonin", "ibuprofen")
 
 @Composable
 private fun Chevron() = Glyph("chevron-right", 20.dp, m.onSurfaceVariant)
@@ -121,15 +118,6 @@ fun SearchScreen() {
                     SectionTitle(tr("Recent"), Modifier.animateItem()) { Btn(tr("Clear"), kind = BtnKind.Text) { Store.clearRecent() } }
                 }
                 itemsIndexed(recent, key = { _, e -> "recent-" + e.id }) { k, e -> Box(Modifier.animateItem()) { SubstanceRow(e, k, recent.size) { open(e) } } }
-            } else {
-                item(key = "popular") {
-                    Column(Modifier.animateItem()) {
-                        SectionTitle(tr("Popular"))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            for (e in QUICK.mapNotNull { Catalogue.byId[it] }) SuggestionChip(onClick = { open(e) }, label = { T(nameOf(e), Type.label) })
-                        }
-                    }
-                }
             }
             item(key = "kinds") { SectionTitle(tr("Categories"), Modifier.animateItem()) }
             val kinds = CATEGORIES.filter { (counts[it.id] ?: 0) > 0 }
