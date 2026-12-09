@@ -22,9 +22,9 @@ import uk.mahiro.journal.gen.Tok
 
 /* Something taking its place: it comes up a short way, quick at first and
    slow to land, fading in as it comes. Kept for what arrives where the reader
-   is already looking (a place's page, a panel, an answer, a line of words
-   changing). A page that slides in from the side does not rise as well, and
-   nothing rises for being scrolled to. */
+   is already looking (a panel, an answer, a line of words changing). Going
+   from one place to another in the bar does not rise, a page that slides in
+   from the side does not rise as well, and nothing rises for being scrolled to. */
 
 /** A distance in pixels, for a transition to travel. */
 @Composable

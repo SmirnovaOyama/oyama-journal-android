@@ -8,8 +8,7 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
@@ -163,9 +162,9 @@ private fun backward(): ContentTransform =
     (slideInHorizontally(Motion.page()) { -it / 4 } + fadeIn(Motion.out(Tok.durationBase))) togetherWith
         (slideOutHorizontally(Motion.page()) { it } + scaleOut(Motion.page(), targetScale = 0.94f))
 
-/** One place to another: the old one goes, the new one comes up into place (Rise.kt). */
-private fun through(lift: Int): ContentTransform =
-    (fadeIn(tween(300, Tok.durationInstant, Tok.easeOut)) + slideInVertically(tween(560, Tok.durationInstant, Tok.easeOut)) { lift }) togetherWith
+/** Material's fade-through, for one place to another: the old one goes, the new one comes up to size where it stands. */
+private fun through(): ContentTransform =
+    (fadeIn(Motion.out(Tok.durationBase, delay = Tok.durationInstant)) + scaleIn(Motion.out(Tok.durationSlow, delay = Tok.durationInstant), initialScale = 0.97f)) togetherWith
         fadeOut(Motion.standard(Tok.durationInstant))
 
 @Composable
@@ -195,13 +194,12 @@ fun AppShell(nav: Nav, screen: @Composable (Screen) -> Unit) {
         ) { inner ->
             // Back from another place's own page leads to the place the app opened on before it leaves the app.
             BackHandler(enabled = nav.stack.size == 1 && nav.tab != nav.start) { nav.go(nav.start) }
-            val rise = lift(12.dp)
             Box(Modifier.fillMaxSize().padding(inner).consumeWindowInsets(inner)) {
                 NavDisplay(
                     backStack = nav.stack,
                     onBack = { nav.pop() },
-                    transitionSpec = { if (nav.move == Move.Tab) through(rise) else forward() },
-                    popTransitionSpec = { if (nav.move == Move.Tab) through(rise) else backward() },
+                    transitionSpec = { if (nav.move == Move.Tab) through() else forward() },
+                    popTransitionSpec = { if (nav.move == Move.Tab) through() else backward() },
                     predictivePopTransitionSpec = { backward() },
                     entryProvider = { dest -> NavEntry(dest) { Surface(Modifier.fillMaxSize(), color = m.surfaceContainer) { screen(it.screen) } } },
                 )
