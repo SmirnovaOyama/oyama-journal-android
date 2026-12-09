@@ -109,6 +109,7 @@ import uk.mahiro.journal.ui.Segment
 import uk.mahiro.journal.ui.Segmented
 import uk.mahiro.journal.ui.ShareBar
 import uk.mahiro.journal.ui.StackedBars
+import uk.mahiro.journal.ui.Odometer
 import uk.mahiro.journal.ui.T
 import uk.mahiro.journal.ui.Type
 import uk.mahiro.journal.ui.WhenRow
@@ -235,7 +236,6 @@ fun StatsPanel(now: Long, modifier: Modifier = Modifier) {
     val colors = Journal.data.colors
     val order = rows.map { it.first }
     val buckets = remember(sessions, range, now, order, colors) { bucketsOf(sessions, range, now, { Journal.color(it) }, order) }
-    val count by animateFloatAsState(sessions.size.toFloat(), Motion.settle(), label = "count")
     val words = mapOf("30" to "in the last 30 days", "365" to "in the last 12 months", "all" to "in all")
 
     Column(modifier) {
@@ -244,7 +244,7 @@ fun StatsPanel(now: Long, modifier: Modifier = Modifier) {
         Block {
             T(tr("Sessions"), Type.smStrong, m.onSurfaceVariant)
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                T(count.roundToInt().toString(), Type.display.tabular)
+                Odometer(sessions.size.toDouble(), 0, Type.display.tabular)
                 T(trNamed("{sessions} {range}", "sessions" to tr(if (sessions.size == 1) "session" else "sessions"), "range" to trSense(words[range]!!, "range")), Type.sm, m.onSurfaceVariant, Modifier.padding(bottom = 6.dp))
             }
             StackedBars(
@@ -462,8 +462,9 @@ fun TolerancePanel(now: Long, modifier: Modifier = Modifier) {
         val longest = 90
         val past = remember(r, now) { seriesOf(r.steps, r.tol, now - longest * DAY, now, 480) }
         val ahead = remember(r, now) { seriesOf(r.steps, r.tol, now, now + 30 * DAY, 180) }
+        // The rail and the wording glide with the level; the number rolls to it on its reels.
         val level by animateFloatAsState(rawLevel.toFloat(), Motion.settle(), label = "level")
-        val pct = (level * 100).roundToInt()
+        val pct = (rawLevel * 100).roundToInt()
         val run = max(runOf(r.times, now), runOf(r.times, now - DAY))
 
         if (rows.size > 1) {
@@ -488,7 +489,7 @@ fun TolerancePanel(now: Long, modifier: Modifier = Modifier) {
         Block {
             T(tr("Estimated tolerance"), Type.sm, m.onSurfaceVariant)
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                T(pct.toString(), Type.display.tabular)
+                Odometer(pct.toDouble(), 0, Type.display.tabular)
                 T("%", Type.sm, m.onSurfaceVariant, Modifier.padding(bottom = 6.dp))
                 Spacer(Modifier.weight(1f))
                 if (run > 0) T("${tr("Streak")} ${if (run == 1) tr("1 day") else tr("{0} days", run)}", Type.sm.tabular, m.onSurfaceVariant, Modifier.padding(bottom = 6.dp))
@@ -681,10 +682,9 @@ fun WeightPanel(adding: Boolean, onAdding: (Boolean) -> Unit, modifier: Modifier
         } else {
             val month = weights.lastOrNull { it.time <= latest.time - 30 * DAY }
             val change = month?.let { toUnit(latest.kg, unit) - toUnit(it.kg, unit) }
-            val hero by animateFloatAsState(((toUnit(latest.kg, unit) * 10).roundToInt() / 10.0).toFloat(), Motion.settle(), label = "hero")
             Block {
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    T("%.1f".format(Words.locale, hero), Type.display.tabular)
+                    Odometer(toUnit(latest.kg, unit), 1, Type.display.tabular)
                     T(unit, Type.sm, m.onSurfaceVariant, Modifier.padding(bottom = 6.dp))
                     Spacer(Modifier.weight(1f))
                     if (change != null) {
@@ -743,18 +743,16 @@ private fun WeightSheet(unit: String, editing: WeightEntry?, onDone: () -> Unit)
                     val k = (kg!! * 1000).roundToInt() / 1000.0
                     val said = note.trim().ifEmpty { null }
                     if (editing != null) Journal.updateWeight(editing.copy(kg = k, time = time.toDouble(), note = said))
-                    else {
-                        val newest = Journal.data.weights.lastOrNull()
-                        Journal.addWeight(k, time, said)
-                        // The newest weighing is the body weight Settings keeps.
-                        if (newest == null || time >= newest.time) Store.chooseWeight(k)
-                    }
+                    else Journal.addWeight(k, time, said)
+                    // The newest weighing is the body weight doses are judged by.
+                    Store.chooseWeight(Journal.data.weights.maxByOrNull { it.time }?.kg)
                     onDone()
                 }
                 Btn(tr("Cancel"), kind = BtnKind.Tonal) { onDone() }
                 Spacer(Modifier.weight(1f))
                 if (editing != null) Btn(tr("Delete"), kind = BtnKind.Text, icon = "trash") {
                     Journal.removeWeight(editing.id)
+                    Journal.data.weights.maxByOrNull { it.time }?.let { Store.chooseWeight(it.kg) }
                     onDone()
                 }
             }
@@ -802,9 +800,9 @@ private fun WeightChart(weights: List<WeightEntry>, unit: String, modifier: Modi
     val pad = max(0.5, (inView.max() - inView.min()) * 0.15)
     val loGoal = inView.min() - pad
     val hiGoal = inView.max() + pad
-    val t0 by animateFloatAsState(t0Goal.toFloat(), Motion.spatial(), label = "t0")
-    val lo by animateFloatAsState(loGoal.toFloat(), Motion.spatial(), label = "lo")
-    val hi by animateFloatAsState(hiGoal.toFloat(), Motion.spatial(), label = "hi")
+    val t0 by animateFloatAsState(t0Goal.toFloat(), Motion.settle(), label = "t0")
+    val lo by animateFloatAsState(loGoal.toFloat(), Motion.settle(), label = "lo")
+    val hi by animateFloatAsState(hiGoal.toFloat(), Motion.settle(), label = "hi")
     val measurer = rememberTextMeasurer()
     val scrub = rememberScrub()
     val accent = c.accent

@@ -51,6 +51,8 @@ import uk.mahiro.journal.ui.screens.DisclaimerScreen
 import uk.mahiro.journal.ui.screens.EmergencyScreen
 import uk.mahiro.journal.ui.screens.HistoryScreen
 import uk.mahiro.journal.ui.screens.AccountScreen
+import uk.mahiro.journal.ui.screens.AppearanceScreen
+import uk.mahiro.journal.ui.screens.LanguageScreen
 import uk.mahiro.journal.ui.screens.StructureScreen
 import uk.mahiro.journal.ui.screens.LockScreen
 import uk.mahiro.journal.ui.screens.EssayScreen
@@ -177,6 +179,8 @@ fun App() {
                                         "features" -> FeaturesScreen()
                                         "privacy" -> PrivacyScreen()
                                         "account" -> AccountScreen()
+                                        "language" -> LanguageScreen()
+                                        "appearance" -> AppearanceScreen()
                                         "essay" -> EssayScreen()
                                         else -> DisclaimerScreen()
                                     }

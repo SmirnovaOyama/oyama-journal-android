@@ -369,7 +369,7 @@ fun stageWord(ds: List<ChartDose>, at: Double): String {
 
 /** A session: each substance's doses added into one curve, over the hours of the night. */
 @Composable
-fun SessionChart(doses: List<ChartDose>, now: Long?, modifier: Modifier = Modifier, tall: Boolean = false, marks: List<Feeling> = emptyList(), still: Boolean = false) {
+fun SessionChart(doses: List<ChartDose>, now: Long?, modifier: Modifier = Modifier, tall: Boolean = false, marks: List<Feeling> = emptyList(), still: Boolean = false, touch: Boolean = true) {
     if (doses.isEmpty()) return
     val measurer = rememberTextMeasurer()
     val scrub = rememberScrub()
@@ -389,7 +389,8 @@ fun SessionChart(doses: List<ChartDose>, now: Long?, modifier: Modifier = Modifi
     val nowWord = tr("now")
     val heightDp = if (tall) 280 else 196
     val said = tr("The session over time; press and slide along it to read any moment")
-    Canvas(modifier.fillMaxWidth().height(heightDp.dp).semantics { contentDescription = said }.scrubbing(scrub)) {
+    // Without touch (the intro’s example) a finger on it is left to the page under it.
+    Canvas(modifier.fillMaxWidth().height(heightDp.dp).semantics { contentDescription = said }.then(if (touch) Modifier.scrubbing(scrub) else Modifier)) {
         val s = 1.dp.toPx()
         val w = size.width
         val h = heightDp * s

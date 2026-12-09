@@ -175,8 +175,9 @@ private fun DrawScope.ink(d: Drawing, color: Color, strokePx: Float) {
 /** A substance's structure, drawn in one ink. `stroke` is the pen at this size: 1, 1.2 or 1.5 dp, as the site has it. */
 @Composable
 fun Molecule(id: String, size: Dp = 40.dp, modifier: Modifier = Modifier, color: Color = c.illustrationLine) {
+    // Another id in the same place takes its own drawing, not the last one's.
     val drawing by produceState(Catalogue.drawingIfLoaded(id), id) {
-        if (value == null) value = withContext(Dispatchers.IO) { Catalogue.drawing(id) }
+        value = Catalogue.drawingIfLoaded(id) ?: withContext(Dispatchers.IO) { Catalogue.drawing(id) }
     }
     val known = drawing != null || Catalogue.drawingKnown(id)
     val d = drawing

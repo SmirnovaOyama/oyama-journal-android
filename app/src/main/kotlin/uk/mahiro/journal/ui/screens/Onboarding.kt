@@ -3,7 +3,6 @@
 package uk.mahiro.journal.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
@@ -15,8 +14,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -32,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.Surface
 import androidx.compose.material3.toPath
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -44,7 +46,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalContext
@@ -56,7 +57,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.RoundedPolygon
 import kotlinx.coroutines.launch
 import uk.mahiro.journal.core.Lang
@@ -73,11 +73,11 @@ import uk.mahiro.journal.ui.T
 import uk.mahiro.journal.ui.Type
 import uk.mahiro.journal.ui.m
 
-/* The introduction: the language first, what the app is in four short
-   pages, and the disclaimer last, which has to be agreed to. Each page is a
-   drawing on one of Material's shapes, a kicker, a title and a line; the
-   shape under the drawing turns into the next page's as the page is pulled
-   across. */
+/* The introduction: the language first, what the app is in five short
+   pages, and the disclaimer last, which has to be agreed to. Each of the
+   five is a stage (a live piece of the app at work, with examples:
+   OnboardingStages.kt) over a kicker, a title and a line. The language and
+   the disclaimer keep a drawing on one of Material's shapes. */
 
 private class Step(val kicker: String, val title: String, val body: String?, val doodle: String, val shape: RoundedPolygon)
 
@@ -86,22 +86,19 @@ private val DISCLAIMER_POINTS = listOf(
     "Nothing here encourages, promotes or helps anyone to get or use an illegal drug, and it is not a reason to take anything.",
     "Many of these substances are controlled by law, including in mainland China, Hong Kong and Taiwan. You are responsible for following the law where you are.",
     "Doses, durations and mix warnings come from public sources such as TripSit and PsychonautWiki, and some are AI’s estimates. Any of them can be wrong.",
-    "Your journal is your own record. It stays on this device, and what you log is your own responsibility.",
+    "Your journal is your own record. It stays on this device unless you turn on encrypted sync, and what you log is your own responsibility.",
 )
 
-/** The shape under a page's drawing, part-way to the next page's. */
+/** A drawing on one of Material's shapes, turned a little as its page is pulled across. */
 @Composable
-private fun Stage(steps: List<Step>, position: Float, page: Int, size: Dp) {
-    val morphs = remember(steps) { steps.zipWithNext { a, b -> Morph(a.shape, b.shape) } }
-    val path = remember { Path() }
+private fun Drawn(step: Step, turn: Float, size: Dp) {
+    val path = step.shape.toPath()
     val fill = m.primaryContainer
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
-            val k = position.toInt().coerceIn(0, morphs.lastIndex)
-            morphs[k].toPath((position - k).coerceIn(0f, 1f), path)
-            rotate(position * 40f) { scale(this.size.width, this.size.height, pivot = Offset.Zero) { drawPath(path, fill) } }
+            rotate(turn * 40f) { scale(this.size.width, this.size.height, pivot = Offset.Zero) { drawPath(path, fill) } }
         }
-        Crossfade(page, animationSpec = Motion.effects(), label = "doodle") { Doodle(steps[it].doodle, size * 0.46f, line = m.onPrimaryContainer) }
+        Doodle(step.doodle, size * 0.46f, line = m.onPrimaryContainer)
     }
 }
 
@@ -115,7 +112,7 @@ fun Onboarding() {
             Step(kicker = "Oyama Journal", title = "Know what you take.", body = "Look up over 3,000 substances, check combinations, and keep a journal. Free, and stored on your device.", doodle = "molecule", shape = MaterialShapes.Cookie9Sided),
             Step(kicker = "Look it up", title = "Doses and durations.", body = "Doses for each route, from light to heavy, and when effects start, peak and end.", doodle = "lens", shape = MaterialShapes.Pill),
             Step(kicker = "Mix", title = "Check any combination.", body = "Check two or more substances together, including alcohol and medicines. The most serious risk is shown first.", doodle = "flask", shape = MaterialShapes.Clover4Leaf),
-            Step(kicker = "Journal", title = "Keep a journal.", body = "Log what you take. You’ll be warned before redosing or a risky mix.", doodle = "notebook", shape = MaterialShapes.Sunny),
+            Step(kicker = "Journal", title = "Keep a journal.", body = "Log what you take. You’ll be warned before redosing or a risky mix, and you can see your stats.", doodle = "notebook", shape = MaterialShapes.Sunny),
             Step(kicker = "Yours", title = "Private by default.", body = "For information only, not advice. Start low, test what you have, and don’t use alone. ", doodle = "lock", shape = MaterialShapes.Cookie6Sided),
             Step(kicker = "Before you start", title = "Please read this.", body = null, doodle = "shield", shape = MaterialShapes.Pentagon),
         )
@@ -127,15 +124,31 @@ fun Onboarding() {
     val go = { n: Int -> scope.launch { pager.animateScrollToPage(n.coerceIn(0, last), animationSpec = Motion.page()) } }
     BackHandler(enabled = page > 0) { go(page - 1) }
 
-    // The last page has the most to read: its drawing steps back to make room.
-    val stage by animateDpAsState(if (page == last) 96.dp else 176.dp, Motion.spatial(), label = "stage")
     Column(Modifier.fillMaxSize().background(m.surfaceContainer).windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 24.dp)) {
-        Box(Modifier.fillMaxWidth().padding(top = 32.dp, bottom = 24.dp), contentAlignment = Alignment.Center) {
-            Stage(steps, pager.currentPage + pager.currentPageOffsetFraction, page, stage)
-        }
-        HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), pageSpacing = 24.dp, verticalAlignment = Alignment.Top) { k ->
+        HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth().padding(top = 16.dp), pageSpacing = 24.dp, verticalAlignment = Alignment.Top) { k ->
             val step = steps[k]
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            val bare = k == 0 || k == last
+            Column(if (bare) Modifier.fillMaxSize().verticalScroll(rememberScrollState()) else Modifier.fillMaxSize()) {
+                if (bare) {
+                    // The last page has the most to read: its drawing is small.
+                    Box(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 24.dp), contentAlignment = Alignment.Center) {
+                        Drawn(step, pager.currentPage - k + pager.currentPageOffsetFraction, if (k == last) 96.dp else 176.dp)
+                    }
+                } else {
+                    // The stage takes what height the words leave it, up to a point.
+                    val active = page == k
+                    Surface(Modifier.weight(1f, fill = false).heightIn(max = 400.dp).fillMaxHeight().fillMaxWidth().padding(bottom = 28.dp), shape = RoundedCornerShape(28.dp), color = m.surface) {
+                        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                            when (k) {
+                                1 -> WelcomeStage()
+                                2 -> DoseStage(active)
+                                3 -> MixStage(active)
+                                4 -> JournalStage(active)
+                                else -> PrivateStage(active)
+                            }
+                        }
+                    }
+                }
                 if (step.kicker != step.title) T(tr(step.kicker), Type.label, m.primary)
                 T(tr(step.title), Type.display, modifier = Modifier.padding(top = 4.dp))
                 when (k) {

@@ -18,6 +18,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.delay
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.key
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.Crossfade
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -102,8 +109,9 @@ private fun blend(p: List<LevelPoint>, q: List<LevelPoint>, e: Float): List<Leve
 /**
  * A level over time: the estimate as one line up to now, the days ahead as a
  * dashed one, the band (or zones) shaded behind, measurements as diamonds.
- * A new window slides there and a new line bends out of the old one, on a
- * spring. Press and slide along it to read it.
+ * A new window is reached by sliding its ends there and a new line bends out
+ * of the old one, on a spring that never overshoots; the dates under it fade
+ * between the old spacing and the new. Press and slide along it to read it.
  */
 @Composable
 fun LevelChart(
@@ -124,14 +132,26 @@ fun LevelChart(
 ) {
     val measurer = rememberTextMeasurer()
     val scrub = rememberScrub()
-    // The window's ends spring to a new stretch of time.
-    val a by animateFloatAsState(from.toFloat(), Motion.spatial(), label = "from")
-    val b by animateFloatAsState(to.toFloat(), Motion.spatial(), label = "to")
+    // The window's ends glide to a new stretch of time together, on one spring that is off quickly and
+    // settles slowly with no overshoot (lib/spring.ts). Kept as doubles: a float can't hold a time to the minute.
+    var left0 by remember { mutableStateOf(from.toDouble() to to.toDouble()) }
+    var goal by remember { mutableStateOf(from to to) }
+    val glide = remember { Animatable(1f) }
+    LaunchedEffect(from, to) {
+        if (goal.first == from && goal.second == to) return@LaunchedEffect
+        val g = glide.value
+        left0 = (left0.first + (goal.first - left0.first) * g) to (left0.second + (goal.second - left0.second) * g)
+        goal = from to to
+        glide.snapTo(0f)
+        glide.animateTo(1f, Motion.settle())
+    }
+    val a = left0.first + (goal.first - left0.first) * glide.value
+    val b = left0.second + (goal.second - left0.second) * glide.value
     // New lines over the same days bend out of the old ones.
     var drawn by remember { mutableStateOf(past to ahead) }
     var target by remember { mutableStateOf(past to ahead) }
     val bend = remember { Animatable(1f) }
-    val bendSpec = Motion.spatial<Float>()
+    val bendSpec = Motion.settle<Float>()
     LaunchedEffect(past, ahead) {
         if (target.first === past && target.second === ahead) return@LaunchedEffect
         val e = bend.value
@@ -149,7 +169,7 @@ fun LevelChart(
         val step = listOf(10.0, 20.0, 25.0, 50.0, 100.0, 200.0, 250.0, 500.0, 1000.0, 2000.0).firstOrNull { peak / it <= 4.5 } ?: 5000.0
         ceil(peak / step) * step to step
     }
-    val top by animateFloatAsState(goalTop.first.toFloat(), Motion.spatial(), label = "top")
+    val top by animateFloatAsState(goalTop.first.toFloat(), Motion.settle(), label = "top")
 
     val grid = c.chartGrid
     val axis = c.chartAxis
@@ -169,8 +189,8 @@ fun LevelChart(
         val topY = 14 * s
         val base = h - 26 * s
         val plotW = w - left - right
-        val from0 = a.toDouble()
-        val to0 = b.toDouble()
+        val from0 = a
+        val to0 = b
         val x = { t: Double -> (left + (t - from0) / max(1.0, to0 - from0) * plotW).toFloat() }
         val y = { v: Double -> (base - (min(v, top.toDouble()) / top) * (base - topY)).toFloat() }
         fun inkAt(v: Double) = zones?.lastOrNull { v >= it.from }?.color ?: zones?.firstOrNull()?.color ?: accent
@@ -192,19 +212,32 @@ fun LevelChart(
             g += goalTop.second
         }
         // Days along the bottom, as many as fit, counted out from today so they stay put while the window slides.
-        val days = (to0 - from0) / DAYMS
-        val every = listOf(1, 2, 3, 5, 7, 10, 14, 21, 30, 60, 90).firstOrNull { days / it <= max(2.0, floor(plotW / (64 * s).toDouble())) } ?: 120
-        val first = uk.mahiro.journal.core.dayStart(uk.mahiro.journal.core.dayNo(now))
-        var t = first - floor((first - from0) / (every * DAYMS)).toLong() * every * DAYMS
-        while (t < to0) {
-            val tx = x(t.toDouble())
-            if (abs(tx - x(now.toDouble())) > 34 * s && tx > left + 18 * s && tx < left + plotW - 18 * s) {
-                val l = measurer.measure(dayMonth(t), small.tabular.copy(color = axis))
-                drawText(l, topLeft = Offset(tx - l.size.width / 2f, h - 4 * s - l.size.height))
-            }
-            t += every * DAYMS
-        }
+        // While it slides, the dates the old window showed fade out and the new window's fade in; a date is
+        // shown only as far as its neighbours leave it room, and fades as it nears an edge or "Now".
         val nx = x(now.toDouble())
+        fun everyFor(span: Double) = listOf(1, 2, 3, 5, 7, 10, 14, 21, 30, 60, 90).firstOrNull { span / DAYMS / it <= max(2.0, floor(plotW / (64 * s).toDouble())) } ?: 120
+        fun ease(v: Float) = v.coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
+        val gl = glide.value
+        val was = everyFor(left0.second - left0.first)
+        val next = everyFor((goal.second - goal.first).toDouble())
+        val first = uk.mahiro.journal.core.dayStart(uk.mahiro.journal.core.dayNo(now))
+        val dates = HashMap<Long, Float>()
+        for ((every, role) in listOf(was to 1 - ease((gl - 0.3f) / 0.6f), next to if (was == next) 1f else ease(gl / 0.4f))) {
+            val room = ease(((every * DAYMS / max(1.0, to0 - from0) * plotW).toFloat() - 40 * s) / (20 * s))
+            if (role * room < 0.02f) continue
+            var t = first - floor((first - from0) / (every * DAYMS)).toLong() * every * DAYMS
+            while (t < to0) {
+                dates[t] = max(dates[t] ?: 0f, role * room)
+                t += every * DAYMS
+            }
+        }
+        for ((t, shown) in dates) {
+            val tx = x(t.toDouble())
+            val alpha = shown * ease((tx - left - 10 * s) / (14 * s)) * ease((left + plotW - 10 * s - tx) / (14 * s)) * ease((abs(tx - nx) - 26 * s) / (12 * s))
+            if (alpha < 0.02f) continue
+            val l = measurer.measure(dayMonth(t), small.tabular.copy(color = axis))
+            drawText(l, topLeft = Offset(tx - l.size.width / 2f, h - 4 * s - l.size.height), alpha = alpha)
+        }
         if (now > from0 && now < to0) {
             drawLine(muted.copy(alpha = 0.7f), Offset(nx, topY), Offset(nx, base), 1 * s, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2 * s, 3 * s)))
             val l = measurer.measure(nowWord, small.copy(color = ink))
@@ -274,6 +307,11 @@ data class Bucket(val label: String, val span: String, val parts: List<Triple<St
 /**
  * Columns, each stacked in the colours of what made it up. Tap one, or press
  * and slide across them, to read it; the rest step back.
+ *
+ * Columns are matched from the right, the latest with the latest, so a new
+ * span (30 days to 12 months) reshapes the chart rather than redraws it:
+ * each column eases to its new height, columns no longer there narrow away
+ * as new ones widen in, and each label goes with its column.
  */
 @Composable
 fun StackedBars(
@@ -300,6 +338,22 @@ fun StackedBars(
                 )
             }
         }
+        class Col(val id: Int, val bucket: Bucket, val live: Boolean)
+        fun live() = buckets.mapIndexed { k, b -> Col(buckets.size - 1 - k, b, true) }
+        var cols by remember { mutableStateOf(live()) }
+        var settled by remember { mutableStateOf(false) }
+        LaunchedEffect(buckets) {
+            if (!settled) {
+                settled = true
+                return@LaunchedEffect
+            }
+            val ids = buckets.size
+            // The oldest are on the left: leaving ones are older than any kept.
+            cols = cols.filter { it.id >= ids }.sortedByDescending { it.id }.map { Col(it.id, it.bucket, false) } + live()
+            delay(900)
+            cols = cols.filter { it.live }
+        }
+        val lead = cols.count { !it.live }
         val size = buckets.size
         Row(
             Modifier.fillMaxWidth().height(112.dp).pointerInput(size) {
@@ -320,26 +374,45 @@ fun StackedBars(
             },
             verticalAlignment = Alignment.Bottom,
         ) {
-            buckets.forEachIndexed { k, b ->
-                val goal = if (b.total == 0) 0f else max(0.04f, b.total.toFloat() / most)
-                val hgt by animateFloatAsState(goal, Motion.spatial(), label = "bar")
-                val dim by animateFloatAsState(if (sel == null || sel == k) 1f else 0.32f, Motion.effects(), label = "dim")
-                Box(Modifier.weight(1f).fillMaxSize().padding(horizontal = 1.5.dp), contentAlignment = Alignment.BottomCenter) {
-                    if (b.total == 0) Box(Modifier.fillMaxWidth().height(2.dp).background(c.chartGrid))
-                    else Column(
-                        Modifier.fillMaxWidth().fillMaxSize(hgt.coerceAtLeast(0.001f)).clip(RoundedCornerShape(3.dp)),
-                        verticalArrangement = Arrangement.spacedBy(1.dp),
-                    ) {
-                        val total = b.parts.sumOf { it.second }
-                        for (p in b.parts.asReversed()) Box(Modifier.fillMaxWidth().weight((p.second / total).toFloat().coerceAtLeast(0.001f)).background(p.third.copy(alpha = dim)))
+            cols.forEachIndexed { n, col ->
+                key(col.id) {
+                    val k = n - lead
+                    val b = col.bucket
+                    // A column that wasn't there widens in from nothing; one no longer there narrows away.
+                    val grow = remember { Animatable(if (settled) 0f else 1f) }
+                    LaunchedEffect(col.live) { grow.animateTo(if (col.live) 1f else 0f, Motion.settle()) }
+                    val goal = if (b.total == 0) 0f else max(0.04f, b.total.toFloat() / most)
+                    val hgt by animateFloatAsState(goal, Motion.settle(), label = "bar")
+                    val dim by animateFloatAsState(if (sel == null || sel == k) 1f else 0.32f, Motion.effects(), label = "dim")
+                    Box(Modifier.weight(max(grow.value, 0.0001f)).fillMaxSize().padding(horizontal = 1.5.dp), contentAlignment = Alignment.BottomCenter) {
+                        if (b.total == 0) Box(Modifier.fillMaxWidth().height(2.dp).background(c.chartGrid))
+                        else Column(
+                            Modifier.fillMaxWidth().fillMaxSize(hgt.coerceAtLeast(0.001f)).clip(RoundedCornerShape(3.dp)),
+                            verticalArrangement = Arrangement.spacedBy(1.dp),
+                        ) {
+                            val total = b.parts.sumOf { it.second }
+                            for (p in b.parts.asReversed()) key(p.first) {
+                                val share by animateFloatAsState((p.second / total).toFloat().coerceAtLeast(0.001f), Motion.settle(), label = "share")
+                                Box(Modifier.fillMaxWidth().weight(share).background(p.third.copy(alpha = dim)))
+                            }
+                        }
                     }
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-            buckets.forEachIndexed { k, b ->
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    if (k % every == 0 || sel == k) T(b.label, Type.caption.tabular.copy(fontSize = Type.caption.fontSize * 0.85f), if (sel == k) m.onSurface else c.chartAxis, maxLines = 1)
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp).height(14.dp)) {
+            cols.forEachIndexed { n, col ->
+                key(col.id) {
+                    val k = n - lead
+                    val grow by animateFloatAsState(if (col.live) 1f else 0f, Motion.settle(), label = "label")
+                    val text = if (col.live && (k % every == 0 || sel == k)) col.bucket.label else ""
+                    // Each label keeps to its column as it widens or narrows, written whole whatever room it has.
+                    // It shows only once its column is mostly open, so labels on the way out never crowd those coming in.
+                    Box(Modifier.weight(max(grow, 0.0001f)).fillMaxHeight().wrapContentWidth(unbounded = true).graphicsLayer { alpha = ((grow - 0.6f) / 0.4f).coerceIn(0f, 1f) }, contentAlignment = Alignment.Center) {
+                        Crossfade(text, animationSpec = tween(260), label = "label") {
+                            T(it, Type.caption.tabular.copy(fontSize = Type.caption.fontSize * 0.85f), if (sel == k) m.onSurface else c.chartAxis, maxLines = 1)
+                        }
+                    }
                 }
             }
         }

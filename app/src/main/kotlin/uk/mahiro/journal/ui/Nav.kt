@@ -17,9 +17,13 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -31,7 +35,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.Scaffold
@@ -40,6 +44,7 @@ import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -50,12 +55,18 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
+import kotlin.math.roundToInt
 import uk.mahiro.journal.core.tr
 import uk.mahiro.journal.gen.Tok
 
@@ -236,7 +247,7 @@ fun Page(
                         scrollBehavior = behavior,
                     )
                 } else {
-                    LargeFlexibleTopAppBar(title = heading, subtitle = under, actions = actions, colors = colors, scrollBehavior = behavior)
+                    TabTitle(title, subtitle, actions, behavior)
                 }
                 if (pinned != null) Surface(color = m.surfaceContainer) { pinned() }
             }
@@ -254,6 +265,52 @@ fun Page(
             ),
             content = content,
         )
+    }
+}
+
+/* The title of a tab's own page. Material's large bar keeps a row above its
+   title for a back button and actions, which such a page has none of, so the
+   title would hang under an empty band. This one starts right under the
+   status bar and shrinks where it stands as the page scrolls, the line under
+   it fading away. */
+@Composable
+private fun TabTitle(title: String, subtitle: String?, actions: @Composable RowScope.() -> Unit, behavior: TopAppBarScrollBehavior) {
+    val big = MaterialTheme.typography.displaySmall
+    val small = MaterialTheme.typography.titleLarge
+    val to = small.fontSize.value / big.fontSize.value
+    Surface(color = m.surfaceContainer) {
+        Layout(
+            content = {
+                Text(title, Modifier.semantics { heading() }, m.onSurface, style = big, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle ?: "", color = m.onSurfaceVariant, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically, content = actions)
+            },
+            modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).clipToBounds(),
+        ) { (name, under, tools), constraints ->
+            val side = Gutter.roundToPx()
+            val loose = constraints.copy(minWidth = 0, minHeight = 0)
+            val t = tools.measure(loose)
+            val wide = (constraints.maxWidth - 2 * side - t.width).coerceAtLeast(0)
+            val n = name.measure(loose.copy(maxWidth = wide))
+            val u = under.measure(loose.copy(maxWidth = (constraints.maxWidth - 2 * side).coerceAtLeast(0)))
+            val line = if (subtitle == null) 0 else u.height
+            val top = 10.dp.roundToPx()
+            val open = top + n.height + line + 14.dp.roundToPx()
+            val shut = 56.dp.roundToPx()
+            val limit = (shut - open).toFloat().coerceAtMost(0f)
+            if (behavior.state.heightOffsetLimit != limit) behavior.state.heightOffsetLimit = limit
+            val f = if (limit == 0f) 0f else (behavior.state.heightOffset / limit).coerceIn(0f, 1f)
+            val scale = 1f + (to - 1f) * f
+            val y = top + ((shut - n.height * to) / 2f - top) * f
+            layout(constraints.maxWidth, (open + behavior.state.heightOffset).roundToInt().coerceIn(shut.coerceAtMost(open), open)) {
+                n.placeWithLayer(side, y.roundToInt()) {
+                    scaleX = scale; scaleY = scale
+                    transformOrigin = TransformOrigin(0f, 0f)
+                }
+                if (subtitle != null) u.placeWithLayer(side, (y + n.height * scale).roundToInt()) { alpha = (1f - f * 2.5f).coerceIn(0f, 1f) }
+                t.place(constraints.maxWidth - side - t.width, ((shut - t.height) / 2f).roundToInt().coerceAtLeast(0))
+            }
+        }
     }
 }
 

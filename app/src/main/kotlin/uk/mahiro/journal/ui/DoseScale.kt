@@ -125,6 +125,10 @@ fun LevelRail(
     follow: Boolean,
     modifier: Modifier = Modifier,
     said: String = "",
+    /** The range's two ends as written, when the rail isn't on the amount's own scale. */
+    marks: Pair<String, String>? = null,
+    /** Off: only shown, and a finger on it is left to whatever is under it. */
+    touch: Boolean = true,
     onPress: (fraction: Float) -> Unit,
     onCarry: (fraction: Float) -> Unit,
     onLift: () -> Unit,
@@ -143,7 +147,8 @@ fun LevelRail(
     val live = breakFrom != null && value >= breakFrom
     val small = Type.caption
     Canvas(
-        modifier.fillMaxWidth().height(56.dp).semantics { contentDescription = said }.pointerInput(Unit) {
+        modifier.fillMaxWidth().height(56.dp).semantics { contentDescription = said }.pointerInput(touch) {
+            if (!touch) return@pointerInput
             awaitEachGesture {
                 val s = 1.dp.toPx()
                 fun fraction(x: Float) = ((x - s) / max(1f, size.width - 2 * s)).coerceIn(0f, 1f)
@@ -212,8 +217,8 @@ fun LevelRail(
 
         // The common range's two ends, under their ticks.
         val number = small.tabular.copy(color = muted, fontWeight = FontWeight.Medium)
-        val lowText = measurer.measure(fmtAmount(band.first), number)
-        val highText = measurer.measure(fmtAmount(band.second), number)
+        val lowText = measurer.measure(marks?.first ?: fmtAmount(band.first), number)
+        val highText = measurer.measure(marks?.second ?: fmtAmount(band.second), number)
         val y = baseline + 3 * s
         val close = bandR - bandL < 7
         val lx = tickX(bandL.toFloat())
@@ -267,7 +272,7 @@ fun DoseRuler(
     Column(modifier) {
         if (label.isNotEmpty()) T(label, Type.xsStrong, m.onSurfaceVariant)
         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RollingNumber(shownNumber, rising, Type.number, if (band == "extreme") extremeInk else m.onSurface, follow)
+            RollingNumber(shownNumber, Type.number, if (band == "extreme") extremeInk else m.onSurface, follow)
             T(unit, Type.sm, m.onSurfaceVariant, Modifier.padding(bottom = 3.dp))
             aside(value)?.let { T(it, Type.caption.tabular, m.onSurfaceVariant, Modifier.padding(start = 4.dp, bottom = 4.dp)) }
         }

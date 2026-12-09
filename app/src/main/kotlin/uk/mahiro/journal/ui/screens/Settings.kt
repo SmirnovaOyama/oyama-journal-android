@@ -57,6 +57,7 @@ import uk.mahiro.journal.ui.Screen
 import uk.mahiro.journal.ui.SectionTitle
 import uk.mahiro.journal.ui.Segmented
 import uk.mahiro.journal.ui.SettingsRow
+import uk.mahiro.journal.ui.Segment
 import uk.mahiro.journal.ui.T
 import uk.mahiro.journal.ui.Type
 import uk.mahiro.journal.ui.m
@@ -111,7 +112,6 @@ fun SettingsScreen() {
     val scope = rememberCoroutineScope()
     var said by remember { mutableStateOf<String?>(null) }
     var asking by remember { mutableStateOf<String?>(null) }
-    var weighing by remember { mutableStateOf(false) }
     val doses = Journal.data.ingestions.size
 
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -140,26 +140,17 @@ fun SettingsScreen() {
         item(key = "display") {
             Column {
                 SectionTitle(tr("Display"))
-                Block {
-                    T(tr("Language"), Type.smStrong)
-                    Segmented(listOf(Lang.Hans, Lang.Hant, Lang.En).map { it to it.label }, Words.lang, Modifier.padding(top = 8.dp)) { next -> scope.launch { speak(context, next) } }
-                    T(tr("Appearance"), Type.smStrong, modifier = Modifier.padding(top = 20.dp))
-                    Segmented(
-                        listOf("system" to tr("System"), "light" to trSense("Light", "theme"), "dark" to tr("Dark")),
-                        Store.theme,
-                        Modifier.padding(top = 8.dp),
-                    ) { Store.chooseTheme(it) }
-                }
+                SettingsRow(0, 2, tr("Language"), value = Words.lang.label, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("language")) }
+                SettingsRow(1, 2, tr("Appearance"), value = THEMES.first { it.first == Store.theme }.second(), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("appearance")) }
             }
         }
         item(key = "you") {
             Column {
                 SectionTitle(tr("About you"))
                 val meds = Features.on("medicines")
-                val rows = if (meds) 5 else 4
+                val rows = if (meds) 4 else 3
                 SettingsRow(0, rows, tr("Account"), value = Account.user?.username ?: tr("Off"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("account")) }
-                SettingsRow(1, rows, tr("Body weight"), value = Store.weightKg?.let { "${num(it)} ${tr("kg")}" } ?: tr("Not set"), trailing = { Chevron() }) { weighing = true }
-                if (meds) SettingsRow(2, rows, tr("Daily medicines"), value = Person.medicines.size.let { if (it == 0) tr("None") else it.toString() }, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("medicines")) }
+                if (meds) SettingsRow(1, rows, tr("Daily medicines"), value = Person.medicines.size.let { if (it == 0) tr("None") else it.toString() }, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("medicines")) }
                 val off = FEATURES.flatMap { it.items }.count { !Features.on(it.id) }
                 SettingsRow(rows - 2, rows, tr("Features"), value = if (off > 0) tr("{0} off", off) else tr("All on"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("features")) }
                 SettingsRow(rows - 1, rows, tr("Lock and privacy"), value = if (Vault.on) tr("Locked") else null, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("privacy")) }
@@ -222,30 +213,34 @@ fun SettingsScreen() {
             asking = null
         }, onNo = { asking = null })
     }
-    if (weighing) {
-        var text by rememberSaveable { mutableStateOf(Store.weightKg?.let { num(it) } ?: "") }
-        val kg = text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in 20.0..400.0 }
-        AlertDialog(
-            onDismissRequest = { weighing = false },
-            title = { T(tr("Body weight"), Type.titleMd) },
-            text = {
-                Field(text, { text = it }, tr("Body weight"), Modifier.fillMaxWidth(), suffix = tr("kg"), keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-            },
-            confirmButton = {
-                Btn(tr("Save"), kind = BtnKind.Text, enabled = kg != null) {
-                    Store.chooseWeight(kg)
-                    weighing = false
+}
+
+/** The appearance's three choices, each under its name. */
+private val THEMES: List<Pair<String, () -> String>> = listOf("system" to { tr("System") }, "light" to { trSense("Light", "theme") }, "dark" to { tr("Dark") })
+
+/** One thing chosen from a few, on a page of its own: each a row, the one in use ticked. */
+@Composable
+private fun <K> ChoicePage(title: String, choices: List<Pair<K, String>>, chosen: K, onChoose: (K) -> Unit) {
+    Page(title = title, back = true) {
+        item(key = "choices") {
+            Column {
+                choices.forEachIndexed { n, (k, label) ->
+                    Segment(n, choices.size, onClick = { onChoose(k) }, trailing = if (k == chosen) ({ Glyph("check", 22.dp, m.primary, stroke = 2.4f) }) else null) { T(label) }
                 }
-            },
-            dismissButton = {
-                if (Store.weightKg != null) Btn(tr("Delete body weight"), kind = BtnKind.Text) {
-                    Store.chooseWeight(null)
-                    weighing = false
-                } else Btn(tr("Cancel"), kind = BtnKind.Text) { weighing = false }
-            },
-        )
+            }
+        }
     }
 }
+
+@Composable
+fun LanguageScreen() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    ChoicePage(tr("Language"), listOf(Lang.Hans, Lang.Hant, Lang.En).map { it to it.label }, Words.lang) { next -> scope.launch { speak(context, next) } }
+}
+
+@Composable
+fun AppearanceScreen() = ChoicePage(tr("Appearance"), THEMES.map { it.first to it.second() }, Store.theme) { Store.chooseTheme(it) }
 
 /** What the catalogue is and isn't, and the law where its readers are. */
 @Composable

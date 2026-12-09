@@ -62,6 +62,7 @@ import uk.mahiro.journal.ui.Motion
 import uk.mahiro.journal.ui.SectionTitle
 import uk.mahiro.journal.ui.Segment
 import uk.mahiro.journal.ui.Segmented
+import uk.mahiro.journal.ui.Odometer
 import uk.mahiro.journal.ui.T
 import uk.mahiro.journal.ui.Type
 import uk.mahiro.journal.ui.dayMonth
@@ -146,11 +147,10 @@ fun HrtPanel(adding: Boolean, onAdding: (Boolean) -> Unit, modifier: Modifier = 
         if (curve != null) {
             val now = curve.e2At(nowH)
             val cpa = curve.cpaAt(nowH)
-            val shown by animateFloatAsState(now.toFloat(), Motion.settle(), label = "level")
             Block {
                 T(tr("Estimated estradiol"), Type.sm, m.onSurfaceVariant)
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    T(if (now > 0) "%.1f".format(Words.locale, shown) else "--", Type.display.tabular)
+                    if (now > 0) Odometer(now, 1, Type.display.tabular) else T("--", Type.display.tabular)
                     T("pg/mL", Type.sm, m.onSurfaceVariant, Modifier.padding(bottom = 6.dp))
                     Spacer(Modifier.weight(1f))
                     if (cpa >= CPA_MIN_NGML) T("CPA ${"%.1f".format(Words.locale, cpa)} ng/mL", Type.sm.tabular, m.onSurfaceVariant, Modifier.padding(bottom = 6.dp))

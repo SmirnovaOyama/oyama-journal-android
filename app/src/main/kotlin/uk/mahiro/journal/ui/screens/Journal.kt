@@ -156,7 +156,7 @@ fun JournalScreen() {
 
     Page(
         title = tr("Journal"),
-        subtitle = if (sessions.isEmpty()) null else "${if (sessions.size == 1) tr("1 session") else tr("{0} sessions", sessions.size)} · ${if (Account.user != null) tr("Synced with your account") else tr("Only on this device")}",
+        subtitle = if (sessions.isEmpty()) null else (if (sessions.size == 1) tr("1 session") else tr("{0} sessions", sessions.size)) + if (Account.user != null) " · ${tr("Synced with your account")}" else "",
         state = state,
         pinned = {
             val row: @Composable () -> Unit = {

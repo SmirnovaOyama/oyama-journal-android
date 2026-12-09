@@ -359,7 +359,13 @@ fun SettingsRow(index: Int, count: Int, title: String, sub: String? = null, dood
         index, count,
         onClick = onClick,
         leading = doodle?.let { { Doodle(it, 32.dp) } },
-        trailing = trailing ?: value?.let { { T(it, Type.sm, m.onSurfaceVariant, maxLines = 1) } },
+        // What it's set to, then where the row leads: both when there are both.
+        trailing = if (value == null) trailing else ({
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                T(value, Type.sm, m.onSurfaceVariant, maxLines = 1)
+                trailing?.invoke()
+            }
+        }),
         supporting = sub?.let { { T(it, Type.sm) } },
     ) { T(title, Type.body, if (danger) m.error else Color.Unspecified) }
 }
@@ -502,25 +508,12 @@ fun Linked(text: String, style: TextStyle = Type.sm, color: Color = Color.Unspec
     androidx.compose.material3.Text(said, modifier, color = color, style = style)
 }
 
-/** A number whose digits roll to their new value, as the site's Odometer does. While a finger carries it, it just follows. */
+/** A number as it is written ("2.5", "120"), on the Odometer's reels. While a finger carries it, it just follows. */
 @Composable
-fun RollingNumber(text: String, up: Boolean, style: TextStyle, color: Color, instant: Boolean, modifier: Modifier = Modifier) {
-    Row(modifier.clipToBounds()) {
-        // Keyed from the right, so the units stay the units when a digit is added in front.
-        text.forEachIndexed { k, ch ->
-            key(text.length - k) {
-                AnimatedContent(
-                    targetState = ch,
-                    transitionSpec = {
-                        if (instant || !targetState.isDigit() || !initialState.isDigit()) EnterTransition.None togetherWith ExitTransition.None
-                        else (slideInVertically(Motion.settle()) { h -> if (up) h else -h } + fadeIn(Motion.standard(120))) togetherWith
-                            (slideOutVertically(Motion.settle()) { h -> if (up) -h else h } + fadeOut(Motion.standard(120)))
-                    },
-                    label = "digit",
-                ) { shown -> T(shown.toString(), style, color) }
-            }
-        }
-    }
+fun RollingNumber(text: String, style: TextStyle, color: Color, instant: Boolean, modifier: Modifier = Modifier) {
+    val value = text.toDoubleOrNull()
+    if (value == null) T(text, style, color, modifier)
+    else Odometer(value, text.substringAfter('.', "").length, style, color, modifier, instant = instant)
 }
 
 /** A small filled square of a verdict's or a curve's colour, where a key is needed beside a word. */
