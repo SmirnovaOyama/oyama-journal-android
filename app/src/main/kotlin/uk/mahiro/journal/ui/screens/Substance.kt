@@ -362,7 +362,11 @@ private fun Header(detail: Detail, entry: Entry?) {
     }
     Block(padding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Molecule(detail.id, 88.dp)
+            // The drawing opens its own page, where it turns in space.
+            val nav = LocalNav.current
+            Surface(onClick = { nav.push(Screen.Structure(detail.id)) }, enabled = drawing != null, color = Color.Transparent, shape = RoundedCornerShape(16.dp)) {
+                Molecule(detail.id, 88.dp)
+            }
             Column(Modifier.weight(1f)) {
                 T(describe(detail.category, detail.chemicalClass ?: entry?.chemicalClass ?: ""), Type.sm)
                 if (aliases.isNotEmpty()) T(tr("Also called ") + aliases.take(6).joinToString(", "), Type.caption, m.onSurfaceVariant, Modifier.padding(top = 4.dp))

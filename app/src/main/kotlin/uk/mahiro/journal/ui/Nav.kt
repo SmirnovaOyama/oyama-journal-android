@@ -82,6 +82,8 @@ sealed interface Screen {
     /** A dose to log or change. `join`: opened from inside a session, to add to it. */
     data class Log(val substance: String? = null, val edit: String? = null, val route: String? = null, val dose: Double? = null, val unit: String? = null, val join: Boolean = false) : Screen
     data object Emergency : Screen
+    /** A substance's structure on a page of its own: in space, or flat. */
+    data class Structure(val id: String) : Screen
     data class SettingsPage(val which: String) : Screen
 }
 

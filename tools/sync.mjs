@@ -313,6 +313,8 @@ async function catalogue() {
     fs.mkdirSync(to, { recursive: true });
     for (const f of ['index.json', 'combos.json']) fs.copyFileSync(path.join(from, f), path.join(to, f));
     fs.cpSync(path.join(from, 'substances'), path.join(to, 'substances'), { recursive: true });
+    // Each compound's shape in space (scripts/shapes.py), for the structure page.
+    fs.cpSync(path.join(from, 'shapes'), path.join(assets, 'shapes'), { recursive: true });
 
     // Each structure as lib/molsvg.ts draws it, kept as what's left to do:
     // lines, filled wedges and letters, in a frame fitted as Molecule.tsx fits it.

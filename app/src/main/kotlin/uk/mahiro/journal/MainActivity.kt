@@ -45,6 +45,7 @@ import uk.mahiro.journal.ui.m
 import uk.mahiro.journal.ui.screens.DisclaimerScreen
 import uk.mahiro.journal.ui.screens.EmergencyScreen
 import uk.mahiro.journal.ui.screens.HistoryScreen
+import uk.mahiro.journal.ui.screens.StructureScreen
 import uk.mahiro.journal.ui.screens.LockScreen
 import uk.mahiro.journal.ui.screens.EssayScreen
 import uk.mahiro.journal.ui.screens.PrivacyScreen
@@ -143,6 +144,7 @@ fun App() {
                                     Screen.Settings -> SettingsScreen()
                                     is Screen.Substance -> SubstanceScreen(screen.id)
                                     is Screen.Kind -> KindScreen(screen.id)
+                                    is Screen.Structure -> StructureScreen(screen.id)
                                     is Screen.Session -> SessionScreen(screen.id)
                                     is Screen.History -> HistoryScreen(screen.id)
                                     is Screen.Product -> ProductScreen(screen)

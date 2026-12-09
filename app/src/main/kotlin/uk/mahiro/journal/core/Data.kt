@@ -433,6 +433,9 @@ object Catalogue {
 
     fun cached(id: String): Detail? = details[id]
 
+    /** Any other file among the app's assets, as text. Blocking. */
+    fun asset(path: String): String = read(path)
+
     private fun shardOf(id: String) = if (id.isNotEmpty() && (id[0] in 'a'..'z' || id[0] in '0'..'9')) id.substring(0, 1) else "_"
 
     /** A substance's structure drawing, or null if it has none. Blocking. */
