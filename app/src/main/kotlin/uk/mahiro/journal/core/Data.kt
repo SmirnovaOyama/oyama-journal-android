@@ -142,7 +142,10 @@ data class Availability(val where: String = "", val rule: String = "", val sourc
 data class CrossTolerance(val group: String = "", val items: List<String> = emptyList())
 
 @Serializable
-data class Tolerance(val buildUp: String? = null, val reset: String? = null, val crossTolerances: List<CrossTolerance>? = null)
+data class Milestone(val label: String = "", val value: String = "", val tone: String? = null)
+
+@Serializable
+data class Tolerance(val buildUp: String? = null, val reset: String? = null, val milestones: List<Milestone>? = null, val crossTolerances: List<CrossTolerance>? = null)
 
 @Serializable
 data class Effect(val name: String = "", val zh: String? = null, val zhHans: String? = null, val url: String? = null)

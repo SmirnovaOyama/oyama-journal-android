@@ -235,6 +235,8 @@ fun phraseList(xs: List<String>, last: String = "and"): String {
 
 /** Lines only this app has, which the site's lists don't carry: 正體, then 简体. */
 private val EXTRA: Map<String, Pair<String, String>> = mapOf(
+    "{0} d" to ("{0} 天" to "{0} 天"),
+    "1 y" to ("1 年" to "1 年"),
     "Stored only on this device. Export it to keep a copy." to ("只存在這部裝置上。匯出可留一份副本。" to "只存在这部设备上。导出可留一份副本。"),
     "Everything stays on this device and is never sent anywhere." to ("一切都留在這部裝置上，不會傳到任何地方。" to "一切都留在这部设备上，不会传到任何地方。"),
     "Journal exported." to ("日誌已匯出。" to "日志已导出。"),

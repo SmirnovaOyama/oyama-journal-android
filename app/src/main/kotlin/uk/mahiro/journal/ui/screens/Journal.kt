@@ -21,6 +21,8 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -58,6 +60,7 @@ import uk.mahiro.journal.core.since
 import uk.mahiro.journal.core.stackEnd
 import uk.mahiro.journal.core.stacks
 import uk.mahiro.journal.core.substancesOf
+import uk.mahiro.journal.core.trSense
 import uk.mahiro.journal.core.tr
 import uk.mahiro.journal.gen.Tok
 import uk.mahiro.journal.ui.Block
@@ -137,21 +140,68 @@ fun JournalScreen() {
     val state = rememberLazyListState()
     val atTop by remember { derivedStateOf { state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset < 40 } }
     val palette = c
+    var tab by rememberSaveable { mutableStateOf("log") }
+    var weighing by remember { mutableStateOf(false) }
+    val tabs = listOf("log" to trSense("Log", "tab"), "stats" to tr("Stats"), "tolerance" to tr("Tolerance"), "weight" to tr("Weight"))
+    if (tabs.none { it.first == tab }) tab = "log"
 
     Page(
         title = tr("Journal"),
         subtitle = if (sessions.isEmpty()) null else "${if (sessions.size == 1) tr("1 session") else tr("{0} sessions", sessions.size)} · ${tr("Only on this device")}",
         state = state,
-        fab = {
-            ExtendedFloatingActionButton(
-                text = { T(tr("Log a dose"), Type.label) },
-                icon = { Glyph("plus", 24.dp, stroke = 2f) },
-                onClick = { nav.push(Screen.Log()) },
-                expanded = atTop,
-                elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation(),
-            )
+        pinned = {
+            PrimaryTabRow(
+                selectedTabIndex = tabs.indexOfFirst { it.first == tab },
+                containerColor = m.surfaceContainer,
+                divider = {},
+            ) {
+                tabs.forEach { (id, label) ->
+                    Tab(
+                        selected = id == tab,
+                        onClick = { tab = id },
+                        text = { T(label, Type.label, maxLines = 1) },
+                        selectedContentColor = m.primary,
+                        unselectedContentColor = m.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        fab = when (tab) {
+            "log" -> ({
+                ExtendedFloatingActionButton(
+                    text = { T(tr("Log a dose"), Type.label) },
+                    icon = { Glyph("plus", 24.dp, stroke = 2f) },
+                    onClick = { nav.push(Screen.Log()) },
+                    expanded = atTop,
+                    elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation(),
+                )
+            })
+            "weight" -> ({
+                ExtendedFloatingActionButton(
+                    text = { T(tr("Log weight"), Type.label) },
+                    icon = { Glyph("plus", 24.dp, stroke = 2f) },
+                    onClick = { weighing = true },
+                    expanded = atTop,
+                    elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation(),
+                )
+            })
+            else -> null
         },
     ) {
+        when (tab) {
+            "stats" -> {
+                item(key = "panel-stats") { StatsPanel(now, Modifier.animateItem()) }
+                return@Page
+            }
+            "tolerance" -> {
+                item(key = "panel-tolerance") { TolerancePanel(now, Modifier.animateItem()) }
+                return@Page
+            }
+            "weight" -> {
+                item(key = "panel-weight") { WeightPanel(weighing, { weighing = it }, Modifier.animateItem()) }
+                return@Page
+            }
+        }
         if (sessions.isEmpty()) item(key = "empty") {
             Empty("notebook", tr("No doses logged yet"), tr("Log what you take and when. You’ll be warned if you redose too soon or take things that don’t mix."))
         }

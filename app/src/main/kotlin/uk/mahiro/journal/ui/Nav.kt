@@ -75,6 +75,8 @@ sealed interface Screen {
     data class Substance(val id: String) : Screen
     data class Kind(val id: String) : Screen
     data class Session(val id: String) : Screen
+    /** One substance's history in the journal. */
+    data class History(val id: String) : Screen
     /** A dose to log or change. `join`: opened from inside a session, to add to it. */
     data class Log(val substance: String? = null, val edit: String? = null, val route: String? = null, val dose: Double? = null, val unit: String? = null, val join: Boolean = false) : Screen
     data object Emergency : Screen

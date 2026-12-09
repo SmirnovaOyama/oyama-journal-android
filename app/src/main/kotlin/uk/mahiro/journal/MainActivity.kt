@@ -29,7 +29,9 @@ import androidx.core.view.WindowCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uk.mahiro.journal.core.Catalogue
+import uk.mahiro.journal.core.Features
 import uk.mahiro.journal.core.Journal
+import uk.mahiro.journal.core.Person
 import uk.mahiro.journal.core.Lang
 import uk.mahiro.journal.core.Store
 import uk.mahiro.journal.core.Words
@@ -42,6 +44,7 @@ import uk.mahiro.journal.ui.Tab
 import uk.mahiro.journal.ui.m
 import uk.mahiro.journal.ui.screens.DisclaimerScreen
 import uk.mahiro.journal.ui.screens.EmergencyScreen
+import uk.mahiro.journal.ui.screens.HistoryScreen
 import uk.mahiro.journal.ui.screens.JournalScreen
 import uk.mahiro.journal.ui.screens.KindScreen
 import uk.mahiro.journal.ui.screens.LogScreen
@@ -58,6 +61,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         Store.open(applicationContext)
+        Person.open(applicationContext)
+        Features.open(applicationContext)
         setContent { App() }
     }
 }
@@ -110,6 +115,7 @@ fun App() {
                                     is Screen.Substance -> SubstanceScreen(screen.id)
                                     is Screen.Kind -> KindScreen(screen.id)
                                     is Screen.Session -> SessionScreen(screen.id)
+                                    is Screen.History -> HistoryScreen(screen.id)
                                     is Screen.Log -> LogScreen(screen)
                                     Screen.Emergency -> EmergencyScreen()
                                     is Screen.SettingsPage -> DisclaimerScreen()

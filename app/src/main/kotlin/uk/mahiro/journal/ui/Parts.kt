@@ -151,7 +151,7 @@ private fun androidx.compose.ui.semantics.SemanticsPropertyReceiver.contentDescr
 /** One of a few options: Material's connected button group. Many options run off the side and scroll. */
 @Composable
 fun <K> Segmented(options: List<Pair<K, String>>, value: K, modifier: Modifier = Modifier, onChange: (K) -> Unit) {
-    val fill = options.size <= 3
+    val fill = options.size <= 4
     Row(
         (if (fill) modifier.fillMaxWidth() else modifier.horizontalScroll(rememberScrollState())),
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),

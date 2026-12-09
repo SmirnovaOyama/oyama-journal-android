@@ -59,7 +59,7 @@ fun dayLabel(t: Long): String {
     val yesterday = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }
     if (same(d, yesterday)) return tr("Yesterday")
     val skeleton = if (d.get(Calendar.YEAR) != today.get(Calendar.YEAR)) "yMMMEd" else "MMMEd"
-    return android.text.format.DateFormat.format(android.text.format.DateFormat.getBestDateTimePattern(Words.locale, skeleton), d).toString()
+    return java.text.SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(Words.locale, skeleton), Words.locale).format(d.time)
 }
 
 /** How long ago, in the journal's words. */

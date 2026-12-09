@@ -52,11 +52,19 @@ data class JournalData(
     val colors: Map<String, String> = emptyMap(),
     val meta: Map<String, SessionMeta> = emptyMap(),
     val gone: Map<String, Double> = emptyMap(),
-    // The site's other records, kept as they came so an import loses nothing.
-    val weights: JsonElement? = null,
+    val weights: List<WeightEntry> = emptyList(),
+    // The HRT tracker's record, kept as it came so an import loses nothing.
     val hrt: JsonElement? = null,
-    val feels: JsonElement? = null,
+    val feels: List<Feeling> = emptyList(),
 )
+
+/** A weighing, kept in kg. */
+@Serializable
+data class WeightEntry(val id: String, val kg: Double, val time: Double, val note: String? = null, val at: Double? = null)
+
+/** How someone felt at a moment: a rating, a few words, or both. */
+@Serializable
+data class Feeling(val id: String, val time: Double, val rating: String? = null, val note: String? = null, val at: Double? = null)
 
 class Session(val id: String, val start: Long, var end: Long, val ingestions: MutableList<Ingestion>)
 
@@ -159,6 +167,23 @@ object Journal {
 
     fun remove(ids: Collection<String>) = commit(withoutDoses(data, ids))
 
+    private fun stamp() = System.currentTimeMillis().toDouble()
+
+    fun addWeight(kg: Double, time: Long, note: String?) =
+        commit(data.copy(weights = (data.weights + WeightEntry(newId(), kg, time.toDouble(), note, stamp())).sortedBy { it.time }))
+
+    fun updateWeight(w: WeightEntry) = commit(data.copy(weights = data.weights.map { if (it.id == w.id) w.copy(at = stamp()) else it }.sortedBy { it.time }))
+
+    fun removeWeight(id: String) = commit(data.copy(weights = data.weights.filter { it.id != id }, gone = data.gone + (id to stamp())))
+
+    fun saveFeeling(f: Feeling) {
+        val next = f.copy(at = stamp())
+        val list = if (data.feels.any { it.id == f.id }) data.feels.map { if (it.id == f.id) next else it } else data.feels + next
+        commit(data.copy(feels = list.sortedBy { it.time }))
+    }
+
+    fun removeFeeling(id: String) = commit(data.copy(feels = data.feels.filter { it.id != id }, gone = data.gone + (id to stamp())))
+
     fun setMeta(session: String, change: (SessionMeta) -> SessionMeta) {
         val next = change(data.meta[session] ?: SessionMeta()).copy(at = System.currentTimeMillis().toDouble())
         commit(data.copy(meta = data.meta + (session to next)))
@@ -195,14 +220,27 @@ object Journal {
         if (incoming.ingestions.isEmpty() && !text.contains("\"ingestions\"")) return null
         val have = data.ingestions.associateBy { it.id }
         val fresh = incoming.ingestions.filter { it.id !in have && it.id !in data.gone }
-        if (fresh.isEmpty()) return 0
-        var next = data.copy(ingestions = data.ingestions + fresh, meta = incoming.meta + data.meta)
+        // Weighings: one at the same minute and weight is the same one.
+        fun key(w: WeightEntry) = "${Math.round(w.time / 60000)}|${Math.round(w.kg * 100)}"
+        val seen = data.weights.map(::key).toSet()
+        val ids = data.weights.map { it.id }.toSet()
+        val weights = incoming.weights.filter { it.id !in ids && it.id !in data.gone && key(it) !in seen }
+        val feelIds = data.feels.map { it.id }.toSet()
+        val feels = incoming.feels.filter { it.id !in feelIds && it.id !in data.gone }
+        if (fresh.isEmpty() && weights.isEmpty() && feels.isEmpty()) return 0
+        var next = data.copy(
+            ingestions = data.ingestions + fresh,
+            meta = incoming.meta + data.meta,
+            weights = (data.weights + weights).sortedBy { it.time },
+            feels = (data.feels + feels).sortedBy { it.time },
+            hrt = data.hrt ?: incoming.hrt,
+        )
         for (i in fresh) {
             val theirs = incoming.colors[i.substance]
             next = next.copy(colors = if (theirs != null && !next.colors.containsKey(i.substance) && theirs in Tok.curveNames) next.colors + (i.substance to theirs) else withColor(next, i.substance))
         }
         commit(next)
-        return fresh.size
+        return fresh.size + weights.size
     }
 }
 
@@ -226,6 +264,9 @@ object Store {
         private set
     var weightKg by mutableStateOf<Double?>(null)
         private set
+    /** "kg" or "lb". */
+    var weightUnit by mutableStateOf("kg")
+        private set
     var langTag: String? = null
         private set
 
@@ -237,6 +278,7 @@ object Store {
         saved = runCatching { json.decodeFromString<Map<String, SavedMark>>(prefs.getString("saved", "{}")!!) }.getOrDefault(emptyMap())
         recent = runCatching { json.decodeFromString(ListSerializer(String.serializer()), prefs.getString("recent", "[]")!!) }.getOrDefault(emptyList())
         weightKg = prefs.getFloat("weightKg", 0f).takeIf { it > 0 }?.toDouble()
+        weightUnit = prefs.getString("weightUnit", "kg") ?: "kg"
     }
 
     fun markOnboarded(v: Boolean) {
@@ -252,6 +294,11 @@ object Store {
     fun chooseLang(tag: String) {
         langTag = tag
         prefs.edit().putString("lang", tag).apply()
+    }
+
+    fun chooseWeightUnit(u: String) {
+        weightUnit = u
+        prefs.edit().putString("weightUnit", u).apply()
     }
 
     fun chooseWeight(kg: Double?) {
