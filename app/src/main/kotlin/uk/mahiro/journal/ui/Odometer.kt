@@ -80,7 +80,7 @@ fun Odometer(
     color: Color = Color.Unspecified,
     modifier: Modifier = Modifier,
     instant: Boolean = false,
-    rollMs: Int = 380,
+    rollMs: Int = 520,
     gentle: Boolean = false,
 ) {
     val scaled = max(0L, (value * 10.0.pow(decimals)).roundToLong())
@@ -132,8 +132,8 @@ fun Odometer(
     val measurer = rememberTextMeasurer()
     val cell = remember(style) { measurer.measure("0", style).size }
     val tall = with(LocalDensity.current) { cell.height.toDp() }
-    // The most a digit is smeared: enough to read as motion, never enough to lose the digit.
-    val most = with(LocalDensity.current) { max(1.6.dp.toPx(), cell.height * 0.045f) }
+    // The most a digit is smeared: plainly a thing moving, while the digit can still be told.
+    val most = with(LocalDensity.current) { max(3.dp.toPx(), cell.height * 0.13f) }
     val point = remember(Words.locale) { DecimalFormatSymbols.getInstance(Words.locale).decimalSeparator.toString() }
     val said = "%.${decimals}f".format(Words.locale, value)
     Row(modifier.clearAndSetSemantics { contentDescription = said }, verticalAlignment = Alignment.Bottom) {
@@ -155,7 +155,7 @@ fun Odometer(
                     Modifier.wrapContentHeight(Alignment.Top, unbounded = true).graphicsLayer {
                         translationY = -(r.pos - floor(r.pos + 1e-4f)).coerceAtLeast(0f) * cell.height
                         // How far the digits move in a frame, smeared along the way they move.
-                        val smear = min(most, r.speed * 16.7f * cell.height * 0.16f)
+                        val smear = min(most, r.speed * 16.7f * cell.height * 0.3f)
                         renderEffect = if (smear > 0.6f) BlurEffect(0f, smear, TileMode.Decal) else null
                     },
                 ) {

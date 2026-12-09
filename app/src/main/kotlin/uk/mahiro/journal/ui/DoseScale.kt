@@ -1,13 +1,11 @@
 package uk.mahiro.journal.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -26,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -129,6 +128,8 @@ fun LevelRail(
     marks: Pair<String, String>? = null,
     /** Off: only shown, and a finger on it is left to whatever is under it. */
     touch: Boolean = true,
+    /** Off: the caller moves the scale itself, frame by frame. On, a new scale (another route) is glided to. */
+    glide: Boolean = true,
     onPress: (fraction: Float) -> Unit,
     onCarry: (fraction: Float) -> Unit,
     onLift: () -> Unit,
@@ -142,6 +143,26 @@ fun LevelRail(
     LaunchedEffect(value, follow) { if (follow) spot.snapTo(at(value)) else spot.animateTo(at(value), Motion.settle()) }
     val grow = remember { Animatable(0f) }
     LaunchedEffect(Unit) { grow.animateTo(1300f, tween(1300, easing = LinearEasing)) }
+    // Another scale (a route's own doses): the range, each level's start and the break glide to where they now are,
+    // so the ticks change colour in a sweep, and the two numbers under the range give way to the new ones.
+    @Composable
+    fun eased(target: Float, label: String) = if (glide) animateFloatAsState(target, Motion.settle(), label = label).value else target
+    val lowAt = eased(at(band.first), "low")
+    val highAt = eased(at(band.second), "high")
+    val breakAt0 = eased(breakFrom?.let { at(it) } ?: 1.5f, "break")
+    val zoneAt = zones.mapIndexed { i, z -> key(i) { eased(at(z.from), "zone") } }
+    val ink = if (glide) animateColorAsState(tone, tween(240), label = "tone").value else tone
+    val ends = marks ?: (fmtAmount(band.first) to fmtAmount(band.second))
+    var endsShown by remember { mutableStateOf(ends) }
+    val endsIn = remember { Animatable(1f) }
+    if (glide) LaunchedEffect(ends) {
+        if (ends != endsShown) {
+            endsIn.animateTo(0f, tween(110))
+            endsShown = ends
+        }
+        endsIn.animateTo(1f, tween(260))
+    }
+    val written = if (glide) endsShown else ends
     val muted = m.onSurfaceVariant
     val rest = c.textMuted
     val live = breakFrom != null && value >= breakFrom
@@ -178,10 +199,10 @@ fun LevelRail(
         val count = (w / s / 7).roundToInt().coerceIn(24, 96)
         val last = count - 1
         val pos = spot.value * last
-        val bandL = ceil(at(band.first) * last).toInt()
-        val bandR = floor(at(band.second) * last).toInt()
-        val breakAt = breakFrom?.let { ceil(at(it) * last).toInt() } ?: Int.MAX_VALUE
-        val starts = zones.map { ceil(at(it.from) * last).toInt() to it.color }
+        val bandL = ceil(lowAt * last - 1e-3f).toInt()
+        val bandR = floor(highAt * last + 1e-3f).toInt()
+        val breakAt = ceil(breakAt0 * last - 1e-3f).toInt()
+        val starts = zones.mapIndexed { i, z -> ceil((zoneAt.getOrNull(i) ?: at(z.from)) * last - 1e-3f).toInt() to z.color }
         fun tickX(i: Float) = s + i / last * (w - 2 * s)
         val baseline = 20 * s + 18 * s
 
@@ -209,25 +230,26 @@ fun LevelRail(
         // The amount being read: one taller tick, and its level named above it.
         val rx = tickX(pos)
         val tall = (if (live) 24 else 18) * s
-        if (live) drawRect(tone, Offset(rx - 1.5f * s, baseline - tall), Size(3 * s, tall))
-        else drawRoundRect(tone, Offset(rx - 1.5f * s, baseline - tall), Size(3 * s, tall), CornerRadius(1.5f * s))
-        val name = measurer.measure(label, small.copy(color = tone, fontWeight = FontWeight.SemiBold))
+        if (live) drawRect(ink, Offset(rx - 1.5f * s, baseline - tall), Size(3 * s, tall))
+        else drawRoundRect(ink, Offset(rx - 1.5f * s, baseline - tall), Size(3 * s, tall), CornerRadius(1.5f * s))
+        val name = measurer.measure(label, small.copy(color = ink, fontWeight = FontWeight.SemiBold))
         val shown = (grow.value / 300f).coerceIn(0f, 1f)
         drawText(name, topLeft = Offset(spot.value * (w - name.size.width), (if (live) -4 * s else 0f) + (20 * s - name.size.height) / 2 - 2 * s), alpha = shown)
 
         // The common range's two ends, under their ticks.
         val number = small.tabular.copy(color = muted, fontWeight = FontWeight.Medium)
-        val lowText = measurer.measure(marks?.first ?: fmtAmount(band.first), number)
-        val highText = measurer.measure(marks?.second ?: fmtAmount(band.second), number)
+        val lowText = measurer.measure(written.first, number)
+        val highText = measurer.measure(written.second, number)
+        val inked = endsIn.value
         val y = baseline + 3 * s
         val close = bandR - bandL < 7
         val lx = tickX(bandL.toFloat())
         val hx = tickX(bandR.toFloat())
         if (band.first == band.second) {
-            drawText(lowText, topLeft = Offset((lx - lowText.size.width / 2f).coerceIn(0f, w - lowText.size.width), y))
+            drawText(lowText, topLeft = Offset((lx - lowText.size.width / 2f).coerceIn(0f, w - lowText.size.width), y), alpha = inked)
         } else {
-            drawText(lowText, topLeft = Offset((if (close) lx - lowText.size.width else lx - lowText.size.width / 2f).coerceIn(0f, w - lowText.size.width), y))
-            drawText(highText, topLeft = Offset((if (close) hx + 2 * s else hx - highText.size.width / 2f).coerceIn(0f, w - highText.size.width), y))
+            drawText(lowText, topLeft = Offset((if (close) lx - lowText.size.width else lx - lowText.size.width / 2f).coerceIn(0f, w - lowText.size.width), y), alpha = inked)
+            drawText(highText, topLeft = Offset((if (close) hx + 2 * s else hx - highText.size.width / 2f).coerceIn(0f, w - highText.size.width), y), alpha = inked)
         }
     }
 }
@@ -299,9 +321,10 @@ fun DoseRuler(
         )
         // What this amount is like. The words change in place, the rows under them stay where they are.
         val over = band != "extreme" && most != null && value > most
+        val up = lift()
         AnimatedContent(
             targetState = band to over,
-            transitionSpec = { fadeIn(Motion.standard(Tok.durationBase)) togetherWith fadeOut(Motion.standard(Tok.durationInstant)) },
+            transitionSpec = { riseThrough(up) },
             modifier = Modifier.padding(top = 12.dp).heightIn(min = 44.dp),
             label = "says",
         ) { (b, above) ->

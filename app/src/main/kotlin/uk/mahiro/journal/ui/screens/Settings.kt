@@ -58,6 +58,8 @@ import uk.mahiro.journal.ui.SectionTitle
 import uk.mahiro.journal.ui.Segmented
 import uk.mahiro.journal.ui.SettingsRow
 import uk.mahiro.journal.ui.Segment
+import uk.mahiro.journal.ui.lift
+import uk.mahiro.journal.ui.riseThrough
 import uk.mahiro.journal.ui.T
 import uk.mahiro.journal.ui.Type
 import uk.mahiro.journal.ui.m
@@ -163,9 +165,8 @@ fun SettingsScreen() {
                 SettingsRow(0, 3, tr("Export the journal"), value = if (doses == 1) tr("1 dose") else tr("{0} doses", doses)) { export.launch("oyama-journal.json") }
                 SettingsRow(1, 3, tr("Import a journal")) { import.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
                 SettingsRow(2, 3, tr("Delete the journal"), danger = true) { if (doses > 0) asking = "journal" }
-                val appear = Motion.effects<Float>()
-                val leave = Motion.effectsFast<Float>()
-                AnimatedContent(said, transitionSpec = { fadeIn(appear) togetherWith fadeOut(leave) }, label = "said") { line ->
+                val up = lift()
+                AnimatedContent(said, transitionSpec = { riseThrough(up) }, label = "said") { line ->
                     Footnote(line ?: tr("Stored only on this device. Export it to keep a copy."), Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
                 }
             }

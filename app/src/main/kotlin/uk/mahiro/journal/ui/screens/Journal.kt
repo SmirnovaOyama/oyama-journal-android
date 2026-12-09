@@ -77,6 +77,7 @@ import uk.mahiro.journal.ui.Chip
 import uk.mahiro.journal.ui.Field
 import uk.mahiro.journal.ui.Footnote
 import uk.mahiro.journal.ui.Glyph
+import uk.mahiro.journal.ui.SessionMark
 import uk.mahiro.journal.ui.KeySquare
 import uk.mahiro.journal.ui.LocalNav
 import uk.mahiro.journal.ui.Molecule
@@ -156,6 +157,7 @@ fun JournalScreen() {
 
     Page(
         title = tr("Journal"),
+        arrive = tab,
         subtitle = if (sessions.isEmpty()) null else (if (sessions.size == 1) tr("1 session") else tr("{0} sessions", sessions.size)) + if (Account.user != null) " · ${tr("Synced with your account")}" else "",
         state = state,
         pinned = {
@@ -248,10 +250,14 @@ fun JournalScreen() {
             item(key = "live-help") {
                 Column(Modifier.animateItem().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     val rows = if (known.isEmpty()) 1 else 2
-                    if (known.isNotEmpty()) Segment(0, rows, onClick = { nav.show(Screen.Mix(known)) }, trailing = { Chevron() }) {
+                    if (known.isNotEmpty()) Segment(0, rows, onClick = { nav.show(Screen.Mix(known)) }, leading = {
+                        // One thing laid over another: the session's own colours, or its one colour and something not yet named.
+                        val hues = substancesOf(live).map { Journal.color(it) }.distinct()
+                        SessionMark(if (hues.size > 1) hues else hues + m.outline, 28.dp)
+                    }, trailing = { Chevron() }) {
                         T(tr("See the risks of mixing with {0}", sessionName(live)))
                     }
-                    Segment(rows - 1, rows, onClick = { nav.push(Screen.Emergency) }, trailing = { Chevron() }) {
+                    Segment(rows - 1, rows, onClick = { nav.push(Screen.Emergency) }, leading = { Glyph("lifebuoy", 28.dp, m.primary, stroke = 1.6f) }, trailing = { Chevron() }) {
                         T(tr("If something goes wrong: what to do until help arrives"))
                     }
                 }

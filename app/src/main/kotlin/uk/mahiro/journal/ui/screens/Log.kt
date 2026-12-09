@@ -99,6 +99,8 @@ import uk.mahiro.journal.ui.SearchField
 import uk.mahiro.journal.ui.SectionTitle
 import uk.mahiro.journal.ui.Segment
 import uk.mahiro.journal.ui.SubstanceRow
+import uk.mahiro.journal.ui.lift
+import uk.mahiro.journal.ui.riseThrough
 import uk.mahiro.journal.ui.T
 import uk.mahiro.journal.ui.Tab
 import uk.mahiro.journal.ui.Toggle
@@ -336,9 +338,8 @@ fun LogScreen(args: Screen.Log) {
                         keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     )
                     // Where the amount falls on this route's scale, in the scale's own colour.
-                    val appear = Motion.effects<Float>()
-                    val leave = Motion.effectsFast<Float>()
-                    AnimatedContent(band, transitionSpec = { fadeIn(appear) togetherWith fadeOut(leave) }, label = "band") { b ->
+                    val up = lift()
+                    AnimatedContent(band, transitionSpec = { riseThrough(up) }, label = "band") { b ->
                         if (b != null) T(tr(BAND_WORDS.getValue(b).label), Type.smStrong, tierColor(palette, b), Modifier.padding(top = 8.dp))
                     }
                     perKg?.let { T(it, Type.caption.tabular, m.onSurfaceVariant, Modifier.padding(top = 4.dp)) }

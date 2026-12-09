@@ -109,6 +109,7 @@ import uk.mahiro.journal.ui.Segment
 import uk.mahiro.journal.ui.Segmented
 import uk.mahiro.journal.ui.ShareBar
 import uk.mahiro.journal.ui.StackedBars
+import uk.mahiro.journal.ui.Molecule
 import uk.mahiro.journal.ui.Odometer
 import uk.mahiro.journal.ui.T
 import uk.mahiro.journal.ui.Type
@@ -259,7 +260,10 @@ fun StatsPanel(now: Long, modifier: Modifier = Modifier) {
         if (most != null) {
             SectionTitle(tr("Most used"))
             Block {
-                T(most.second.name, Type.titleMd, maxLines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    T(most.second.name, Type.titleMd, modifier = Modifier.weight(1f), maxLines = 1)
+                    Molecule(most.first, 44.dp)
+                }
                 Gap(8.dp)
                 for ((k, r) in top) {
                     Row(
@@ -280,6 +284,7 @@ fun StatsPanel(now: Long, modifier: Modifier = Modifier) {
                 Segment(
                     k, rows.size,
                     onClick = { nav.push(Screen.History(id)) },
+                    leading = { Molecule(id, 36.dp) },
                     supporting = { T(tr("{0}, last {1}", if (r.sessions == 1) tr("1 session") else tr("{0} sessions", r.sessions), tr("{0} ago", since(r.last, now))), Type.sm) },
                     trailing = {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -693,7 +698,8 @@ fun WeightPanel(adding: Boolean, onAdding: (Boolean) -> Unit, modifier: Modifier
                     }
                 }
                 T(tr("Last weighed {0}", dayMonth(latest.time.toLong(), year = true)), Type.caption, m.onSurfaceVariant)
-                WeightChart(weights, unit, Modifier.padding(top = 12.dp))
+                // One weighing is a number, not yet a curve.
+                if (weights.size > 1) WeightChart(weights, unit, Modifier.padding(top = 12.dp))
             }
             SectionTitle(if (weights.size == 1) tr("1 weighing") else tr("{0} weighings", weights.size))
             val newest = weights.asReversed()
@@ -852,6 +858,9 @@ private fun WeightChart(weights: List<WeightEntry>, unit: String, modifier: Modi
                 // The last weighing held flat to today, dashed: not weighed since.
                 val last = pts.last()
                 if (x(t1.toDouble()) - last.x > 4 * s) drawLine(accent.copy(alpha = 0.6f), last, Offset(x(t1.toDouble()), last.y), 1.5f * s, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2 * s, 4 * s)))
+            }
+            // Each weighing's own mark. Today's stands on the plot's right edge, so the marks are given room past it.
+            clipRect(left = left - 5 * s, top = 0f, right = left + plotW + 5 * s, bottom = h) {
                 val visible = weights.count { it.time >= t0 }
                 if (visible <= 60) for (p in pts) {
                     drawCircle(ground, 3 * s, p)

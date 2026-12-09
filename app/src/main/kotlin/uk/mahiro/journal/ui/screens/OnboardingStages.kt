@@ -2,6 +2,7 @@ package uk.mahiro.journal.ui.screens
 
 import androidx.compose.animation.core.Animatable
 import uk.mahiro.journal.ui.Odometer
+import uk.mahiro.journal.ui.SessionMark
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.coroutineScope
 import androidx.compose.ui.graphics.TileMode
@@ -221,6 +222,7 @@ fun DoseStage(active: Boolean) {
             value = onRail(v),
             band = onRail(low) to onRail(high),
             domain = 1.0 to 1000.0,
+            glide = false,
             label = tr(band),
             tone = tone,
             zones = listOf(Zone(1.0, c.tierLight), Zone(onRail(low), c.tierCommon), Zone(onRail(high) * 1.0001, c.tierStrong)),
@@ -336,7 +338,7 @@ fun JournalStage(active: Boolean) {
     Column(Modifier.fillMaxWidth().graphicsLayer { alpha = ink.value }) {
         key(visit, shown) { SessionChart(doses, now, touch = false) }
         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            for (hue in night.doses.map { HUE.getValue(it.name) }.distinct()) Box(Modifier.size(10.dp).background(Tok.curves[hue], CircleShape))
+            SessionMark(night.doses.map { Tok.curves[HUE.getValue(it.name)] }.distinct(), 28.dp)
             Spacer(Modifier.width(6.dp))
             Column {
                 T(tr(night.title), Type.smStrong)

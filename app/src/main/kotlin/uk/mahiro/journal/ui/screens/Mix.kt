@@ -99,6 +99,8 @@ fun MixScreen(start: List<String>) {
 
     Page(
         title = tr("Mix"),
+        // The answer, each time there is a new one.
+        arrive = if (details != null && (chosen.size > 1 || (chosen.size == 1 && daily.isNotEmpty()))) (chosen + daily).map { it.id } else null,
         pinned = {
             SearchField(q, { q = it }, tr(if (chosen.isEmpty()) "Add the first substance" else "Add another"), Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp))
         },

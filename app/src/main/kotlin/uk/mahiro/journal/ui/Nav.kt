@@ -8,7 +8,8 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
@@ -162,9 +163,9 @@ private fun backward(): ContentTransform =
     (slideInHorizontally(Motion.page()) { -it / 4 } + fadeIn(Motion.out(Tok.durationBase))) togetherWith
         (slideOutHorizontally(Motion.page()) { it } + scaleOut(Motion.page(), targetScale = 0.94f))
 
-/** Material's fade-through, for one place to another: the old one goes, the new one comes up to size. */
-private fun through(): ContentTransform =
-    (fadeIn(Motion.out(Tok.durationBase, delay = Tok.durationInstant)) + scaleIn(Motion.out(Tok.durationSlow, delay = Tok.durationInstant), initialScale = 0.97f)) togetherWith
+/** One place to another: the old one goes, the new one comes up into place (Rise.kt). */
+private fun through(lift: Int): ContentTransform =
+    (fadeIn(tween(300, Tok.durationInstant, Tok.easeOut)) + slideInVertically(tween(560, Tok.durationInstant, Tok.easeOut)) { lift }) togetherWith
         fadeOut(Motion.standard(Tok.durationInstant))
 
 @Composable
@@ -194,12 +195,13 @@ fun AppShell(nav: Nav, screen: @Composable (Screen) -> Unit) {
         ) { inner ->
             // Back from another place's own page leads to the place the app opened on before it leaves the app.
             BackHandler(enabled = nav.stack.size == 1 && nav.tab != nav.start) { nav.go(nav.start) }
+            val rise = lift(12.dp)
             Box(Modifier.fillMaxSize().padding(inner).consumeWindowInsets(inner)) {
                 NavDisplay(
                     backStack = nav.stack,
                     onBack = { nav.pop() },
-                    transitionSpec = { if (nav.move == Move.Tab) through() else forward() },
-                    popTransitionSpec = { if (nav.move == Move.Tab) through() else backward() },
+                    transitionSpec = { if (nav.move == Move.Tab) through(rise) else forward() },
+                    popTransitionSpec = { if (nav.move == Move.Tab) through(rise) else backward() },
                     predictivePopTransitionSpec = { backward() },
                     entryProvider = { dest -> NavEntry(dest) { Surface(Modifier.fillMaxSize(), color = m.surfaceContainer) { screen(it.screen) } } },
                 )
@@ -218,6 +220,8 @@ fun Page(
     fab: (@Composable () -> Unit)? = null,
     state: LazyListState = rememberLazyListState(),
     pinned: (@Composable () -> Unit)? = null,
+    /** What the page is showing, when that can change under the same title (a tab of its own, an answer): each new one rises into place. */
+    arrive: Any? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val nav = LocalNav.current
@@ -256,7 +260,7 @@ fun Page(
     ) { inner ->
         LazyColumn(
             state = state,
-            modifier = Modifier.fillMaxSize().consumeWindowInsets(inner),
+            modifier = Modifier.fillMaxSize().consumeWindowInsets(inner).arrives(arrive),
             contentPadding = PaddingValues(
                 start = Gutter,
                 end = Gutter,
@@ -270,9 +274,9 @@ fun Page(
 
 /* The title of a tab's own page. Material's large bar keeps a row above its
    title for a back button and actions, which such a page has none of, so the
-   title would hang under an empty band. This one starts right under the
-   status bar and shrinks where it stands as the page scrolls, the line under
-   it fading away. */
+   title would hang under an empty band. This one keeps a little air above
+   it and shrinks where it stands as the page scrolls, the line under it
+   fading away. */
 @Composable
 private fun TabTitle(title: String, subtitle: String?, actions: @Composable RowScope.() -> Unit, behavior: TopAppBarScrollBehavior) {
     val big = MaterialTheme.typography.displaySmall
@@ -294,7 +298,7 @@ private fun TabTitle(title: String, subtitle: String?, actions: @Composable RowS
             val n = name.measure(loose.copy(maxWidth = wide))
             val u = under.measure(loose.copy(maxWidth = (constraints.maxWidth - 2 * side).coerceAtLeast(0)))
             val line = if (subtitle == null) 0 else u.height
-            val top = 10.dp.roundToPx()
+            val top = 30.dp.roundToPx()
             val open = top + n.height + line + 14.dp.roundToPx()
             val shut = 56.dp.roundToPx()
             val limit = (shut - open).toFloat().coerceAtMost(0f)
