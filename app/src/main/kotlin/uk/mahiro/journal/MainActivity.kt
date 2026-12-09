@@ -39,6 +39,7 @@ import uk.mahiro.journal.core.Lang
 import uk.mahiro.journal.core.Store
 import uk.mahiro.journal.core.Words
 import uk.mahiro.journal.ui.AppShell
+import uk.mahiro.journal.ui.BreaksAtExtreme
 import uk.mahiro.journal.ui.Motion
 import uk.mahiro.journal.ui.Nav
 import uk.mahiro.journal.ui.OyamaTheme
@@ -133,6 +134,7 @@ fun App() {
     }
     OyamaTheme(dark) {
         Surface(Modifier.fillMaxSize(), color = m.surfaceContainer) {
+            BreaksAtExtreme {
             Crossfade(ready, animationSpec = Motion.effects(), label = "ready") { open ->
                 if (!open) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
                 else if (Vault.shut) LockScreen {
@@ -176,6 +178,7 @@ fun App() {
                         }
                     }
                 }
+            }
             }
         }
     }

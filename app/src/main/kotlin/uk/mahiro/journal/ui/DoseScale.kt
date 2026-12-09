@@ -114,7 +114,7 @@ fun tierColor(p: Palette, band: String): Color = when (band) {
 }
 
 /** [height, lift, shift] of each broken tick, as the site's LevelRail has them. */
-private val SHARDS = listOf(
+internal val SHARDS = listOf(
     intArrayOf(9, 0, 0), intArrayOf(5, 7, 1), intArrayOf(13, -3, 0), intArrayOf(0, 0, 0), intArrayOf(4, 11, -1), intArrayOf(11, 2, 1), intArrayOf(6, -4, 0),
     intArrayOf(15, 4, 0), intArrayOf(3, 1, 2), intArrayOf(0, 0, 0), intArrayOf(8, 9, -1), intArrayOf(12, -2, 0), intArrayOf(4, 5, 1), intArrayOf(10, 0, -1),
 )
@@ -182,6 +182,7 @@ fun LevelRail(
     val live = breakFrom != null && value >= breakFrom && shown
     // With the amount in the broken stretch its shards twitch: a pixel or two out of place and back, in whole steps, each on its own beat.
     var beat by remember { mutableLongStateOf(0L) }
+    if (live) HoldsExtreme()
     if (live) LaunchedEffect(Unit) {
         val from = withFrameNanos { it }
         while (true) withFrameNanos { beat = (it - from) / 1_000_000 }
@@ -374,7 +375,7 @@ private fun Unfolding(open: Boolean, content: @Composable AnimatedVisibilityScop
 private val STILL = 0 to 0
 
 /** Where a shard is at `ms` into its twitch (the site's shard-twitch: 1.2 s, held between its marks). */
-private fun twitch(ms: Long): Pair<Int, Int> = when ((ms % 1200) * 100 / 1200) {
+internal fun twitch(ms: Long): Pair<Int, Int> = when ((ms % 1200) * 100 / 1200) {
     in 12..23 -> 1 to -2
     in 55..66 -> -1 to 2
     in 67..78 -> 0 to -1
