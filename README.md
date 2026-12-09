@@ -77,12 +77,27 @@ their live chart, the dose form with its warnings, ratings and notes), saved,
 settings (language, appearance, body weight, export and import) and the
 emergency page.
 
+## Accounts
+
+The app signs in to the site's account and keeps the journal, the saved
+list, the body weight and the medicines, limits and products in sync with
+every device, the site included. Everything is sealed on the phone before
+it is sent, with the site's own keys (`core/Keys.kt`, checked against
+`src/lib/keys.ts` by `KeysTest`). A debug build can be pointed at the API
+run locally (`npx wrangler dev` in the site's checkout):
+
+```bash
+./gradlew :app:installDebug -Papi=http://10.0.2.2:8787
+```
+
 ## What is not, yet
 
-Accounts and sync, sharing and watching over, the lock, products, volumetric
-dosing, tolerance, limits, daily medicines, the weight log, the HRT tracker,
-stats, the 3D viewer, picture export, importing another app's journal, the
-essays, and the emergency page's tools (metronome, location, read aloud).
+- Passkeys, setting up two-step sign-in, a new password or recovery key, and
+  the account's devices: on the website, linked from the Account page.
+- Watching someone's shared session: the link opens on the website. Sharing
+  your own works here.
+- The HRT tracker's calibration to blood tests, its plan and its supplies.
+
 The journal reads and writes the same export file as the site.
 
 ## Material 3 version
