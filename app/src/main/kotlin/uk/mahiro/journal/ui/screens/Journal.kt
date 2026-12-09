@@ -45,7 +45,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import uk.mahiro.journal.core.Catalogue
-import uk.mahiro.journal.core.Account
 import uk.mahiro.journal.core.ChartDose
 import uk.mahiro.journal.core.Ingestion
 import uk.mahiro.journal.core.Journal
@@ -158,7 +157,7 @@ fun JournalScreen() {
     Page(
         title = tr("Journal"),
         arrive = tab,
-        subtitle = if (sessions.isEmpty()) null else (if (sessions.size == 1) tr("1 session") else tr("{0} sessions", sessions.size)) + if (Account.user != null) " · ${tr("Synced with your account")}" else "",
+        subtitle = if (sessions.isEmpty()) null else if (sessions.size == 1) tr("1 session") else tr("{0} sessions", sessions.size),
         state = state,
         pinned = {
             val row: @Composable () -> Unit = {
@@ -284,7 +283,7 @@ fun JournalScreen() {
                 ) { T(meta?.title?.takeIf { it.isNotBlank() } ?: dayLabel(s.start)) }
             }
         }
-        if (sessions.isNotEmpty() && Account.user == null) item(key = "kept") {
+        if (sessions.isNotEmpty()) item(key = "kept") {
             Footnote(tr("Stored only on this device. Export it to keep a copy."), Modifier.animateItem().padding(horizontal = 16.dp, vertical = 12.dp))
         }
     }

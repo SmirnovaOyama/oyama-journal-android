@@ -37,7 +37,6 @@ import uk.mahiro.journal.core.Journal
 import uk.mahiro.journal.core.Catalogue
 import uk.mahiro.journal.core.Person
 import uk.mahiro.journal.core.Vault
-import uk.mahiro.journal.core.Account
 import uk.mahiro.journal.core.Lang
 import uk.mahiro.journal.core.Store
 import uk.mahiro.journal.core.Words
@@ -150,9 +149,8 @@ fun SettingsScreen() {
             Column {
                 SectionTitle(tr("About you"))
                 val meds = Features.on("medicines")
-                val rows = if (meds) 4 else 3
-                SettingsRow(0, rows, tr("Account"), value = Account.user?.username ?: tr("Off"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("account")) }
-                if (meds) SettingsRow(1, rows, tr("Daily medicines"), value = Person.medicines.size.let { if (it == 0) tr("None") else it.toString() }, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("medicines")) }
+                val rows = if (meds) 3 else 2
+                if (meds) SettingsRow(0, rows, tr("Daily medicines"), value = Person.medicines.size.let { if (it == 0) tr("None") else it.toString() }, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("medicines")) }
                 val off = FEATURES.flatMap { it.items }.count { !Features.on(it.id) }
                 SettingsRow(rows - 2, rows, tr("Features"), value = if (off > 0) tr("{0} off", off) else tr("All on"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("features")) }
                 SettingsRow(rows - 1, rows, tr("Lock and privacy"), value = if (Vault.on) tr("Locked") else null, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("privacy")) }
@@ -162,9 +160,10 @@ fun SettingsScreen() {
         item(key = "journal") {
             Column {
                 SectionTitle(tr("Journal"))
-                SettingsRow(0, 3, tr("Export the journal"), value = if (doses == 1) tr("1 dose") else tr("{0} doses", doses)) { export.launch("oyama-journal.json") }
-                SettingsRow(1, 3, tr("Import a journal")) { import.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
-                SettingsRow(2, 3, tr("Delete the journal"), danger = true) { if (doses > 0) asking = "journal" }
+                SettingsRow(0, 4, tr("Export the journal"), value = if (doses == 1) tr("1 dose") else tr("{0} doses", doses)) { export.launch("oyama-journal.json") }
+                SettingsRow(1, 4, tr("Import a journal")) { import.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
+                SettingsRow(2, 4, tr("Migrate from Oyama Journal Web"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("migrate")) }
+                SettingsRow(3, 4, tr("Delete the journal"), danger = true) { if (doses > 0) asking = "journal" }
                 val up = lift()
                 AnimatedContent(said, transitionSpec = { riseThrough(up) }, label = "said") { line ->
                     Footnote(line ?: tr("Stored only on this device. Export it to keep a copy."), Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
@@ -221,7 +220,7 @@ private val THEMES: List<Pair<String, () -> String>> = listOf("system" to { tr("
 
 /** One thing chosen from a few, on a page of its own: each a row, the one in use ticked. */
 @Composable
-private fun <K> ChoicePage(title: String, choices: List<Pair<K, String>>, chosen: K, onChoose: (K) -> Unit) {
+internal fun <K> ChoicePage(title: String, choices: List<Pair<K, String>>, chosen: K, onChoose: (K) -> Unit) {
     Page(title = title, back = true) {
         item(key = "choices") {
             Column {

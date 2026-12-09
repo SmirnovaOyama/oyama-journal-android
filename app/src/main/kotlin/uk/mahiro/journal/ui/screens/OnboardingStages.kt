@@ -351,7 +351,7 @@ fun JournalStage(active: Boolean) {
 /** What stays where: each line ticked in turn as the page is come to. */
 @Composable
 fun PrivateStage(active: Boolean) {
-    val lines = listOf("No account needed", "Kept on this device", "Optional encrypted sync")
+    val lines = listOf("No account needed", "Kept on this device", "Export it any time")
     Column(Modifier.fillMaxWidth(0.82f), horizontalAlignment = Alignment.CenterHorizontally) {
         Doodle("lock", 88.dp)
         Column(Modifier.fillMaxWidth().padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

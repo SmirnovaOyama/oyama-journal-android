@@ -123,6 +123,10 @@ fun LockScreen(onOpen: () -> Unit) {
 private const val MIN_CODE = 4
 private val AFTER = listOf(0 to "Only when the app is opened", 1 to "After 1 minute away", 5 to "After 5 minutes away", 30 to "After 30 minutes away")
 
+/** When the lock comes back on: one of four, each a row. */
+@Composable
+fun LockAfterScreen() = ChoicePage(tr("Lock after"), AFTER.map { it.first to tr(it.second) }, Vault.after) { Vault.chooseAfter(it) }
+
 /** Settings, Lock and privacy (pages/Privacy.tsx). */
 @Composable
 fun PrivacyScreen() {
@@ -134,6 +138,7 @@ fun PrivacyScreen() {
     var busy by remember { mutableStateOf(false) }
     var erasing by remember { mutableStateOf(false) }
     val locked = Vault.on
+    val nav = uk.mahiro.journal.ui.LocalNav.current
     Page(title = tr("Lock and privacy"), back = true) {
         item(key = "lock-title") { SectionTitle(tr("Lock")) }
         item(key = "lock") {
@@ -164,11 +169,9 @@ fun PrivacyScreen() {
         }
         if (locked) {
             item(key = "after") {
-                Segment(1, 3, supporting = {
-                    androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for ((min, label) in AFTER) uk.mahiro.journal.ui.Chip(tr(label), on = Vault.after == min) { Vault.chooseAfter(min) }
-                    }
-                }) { T(tr("Lock after")) }
+                uk.mahiro.journal.ui.SettingsRow(1, 3, tr("Lock after"), value = tr(AFTER.firstOrNull { it.first == Vault.after }?.second ?: AFTER[0].second), trailing = { uk.mahiro.journal.ui.Glyph("chevron-right", 20.dp, m.onSurfaceVariant) }) {
+                    nav.push(uk.mahiro.journal.ui.Screen.SettingsPage("lock-after"))
+                }
             }
             item(key = "now") { Segment(2, 3, onClick = { Vault.lockNow() }) { T(tr("Lock now")) } }
         }

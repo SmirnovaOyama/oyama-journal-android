@@ -86,7 +86,7 @@ private val DISCLAIMER_POINTS = listOf(
     "Nothing here encourages, promotes or helps anyone to get or use an illegal drug, and it is not a reason to take anything.",
     "Many of these substances are controlled by law, including in mainland China, Hong Kong and Taiwan. You are responsible for following the law where you are.",
     "Doses, durations and mix warnings come from public sources such as TripSit and PsychonautWiki, and some are AI’s estimates. Any of them can be wrong.",
-    "Your journal is your own record. It stays on this device unless you turn on encrypted sync, and what you log is your own responsibility.",
+    "Your journal is your own record. It stays on this device, and what you log is your own responsibility.",
 )
 
 /** A drawing on one of Material's shapes, turned a little as its page is pulled across. */

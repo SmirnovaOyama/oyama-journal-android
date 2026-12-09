@@ -320,23 +320,6 @@ object Store {
         weightAt = prefs.getLong("weightAt", 0L).toDouble()
     }
 
-    /** The weight as the site keeps it, or none if it was never set. */
-    fun bodyWeight(): BodyWeight? = if (weightAt == 0.0 && weightKg == null) null else BodyWeight(weightKg, weightUnit, weightAt)
-
-    /** From syncing: the weight another device set last. */
-    fun applyWeight(w: BodyWeight?) {
-        weightKg = w?.kg?.takeIf { it in 20.0..400.0 }
-        weightUnit = if (w?.unit == "lb") "lb" else "kg"
-        weightAt = w?.at ?: 0.0
-        prefs.edit().putFloat("weightKg", (weightKg ?: 0.0).toFloat()).putString("weightKgExact", weightKg?.toString()).putString("weightUnit", weightUnit).putLong("weightAt", weightAt.toLong()).apply()
-    }
-
-    /** From syncing: the saved list merged with another device's. */
-    fun applySaved(next: Map<String, SavedMark>) {
-        saved = next
-        writeSaved()
-    }
-
     private fun stampWeight() {
         weightAt = System.currentTimeMillis().toDouble()
         prefs.edit().putLong("weightAt", weightAt.toLong()).apply()

@@ -77,23 +77,15 @@ their live chart, the dose form with its warnings, ratings and notes), saved,
 settings (language, appearance, body weight, export and import) and the
 emergency page.
 
-## Accounts
+## Moving from the website
 
-The app signs in to the site's account and keeps the journal, the saved
-list, the body weight and the medicines, limits and products in sync with
-every device, the site included. Everything is sealed on the phone before
-it is sent, with the site's own keys (`core/Keys.kt`, checked against
-`src/lib/keys.ts` by `KeysTest`). A debug build can be pointed at the API
-run locally (`npx wrangler dev` in the site's checkout):
-
-```bash
-./gradlew :app:installDebug -Papi=http://10.0.2.2:8787
-```
+There is no account in the app. A journal kept at journal.mahiro.uk comes
+over as the file that site exports (Settings, Migrate from Oyama Journal
+Web): doses, weighings, HRT records, medicines, limits and products.
 
 ## What is not, yet
 
-- Passkeys, setting up two-step sign-in, a new password or recovery key, and
-  the account's devices: on the website, linked from the Account page.
+- The site's account and its sync between devices.
 - Watching someone's shared session: the link opens on the website. Sharing
   your own works here.
 - The HRT tracker's calibration to blood tests, its plan and its supplies.

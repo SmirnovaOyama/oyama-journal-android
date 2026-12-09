@@ -16,7 +16,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import uk.mahiro.journal.core.Account
 import kotlinx.coroutines.launch
 import uk.mahiro.journal.core.Watch
 import androidx.compose.runtime.snapshotFlow
@@ -50,7 +49,8 @@ import uk.mahiro.journal.ui.m
 import uk.mahiro.journal.ui.screens.DisclaimerScreen
 import uk.mahiro.journal.ui.screens.EmergencyScreen
 import uk.mahiro.journal.ui.screens.HistoryScreen
-import uk.mahiro.journal.ui.screens.AccountScreen
+import uk.mahiro.journal.ui.screens.LockAfterScreen
+import uk.mahiro.journal.ui.screens.MigrateScreen
 import uk.mahiro.journal.ui.screens.AppearanceScreen
 import uk.mahiro.journal.ui.screens.LanguageScreen
 import uk.mahiro.journal.ui.screens.StructureScreen
@@ -81,15 +81,13 @@ class MainActivity : ComponentActivity() {
         Store.open(applicationContext)
         Features.open(applicationContext)
         Vault.open(applicationContext)
-        Account.open(applicationContext)
+        // The account the app once signed in to is gone; what it kept on the phone goes with it.
+        applicationContext.deleteSharedPreferences("account")
         Watch.open(applicationContext)
         // A lock that asks again after so long out of sight.
         lifecycle.addObserver(LifecycleEventObserver { _, e ->
             if (e == Lifecycle.Event.ON_STOP) Vault.hidden()
-            if (e == Lifecycle.Event.ON_START) {
-                Vault.shown()
-                Account.woke()
-            }
+            if (e == Lifecycle.Event.ON_START) Vault.shown()
         })
         setContent { App() }
     }
@@ -130,16 +128,14 @@ fun App() {
         }
         ready = true
     }
-    // Syncing, once the journal is open: on its own, and a moment after anything that syncs changes.
+    // A shared session, once the journal is open: kept up to date a moment after anything in it changes.
     LaunchedEffect(ready, Vault.shut) {
         if (!ready || Vault.shut) return@LaunchedEffect
         val activity = view.context as? ComponentActivity ?: return@LaunchedEffect
-        Account.start(activity.lifecycleScope)
         Watch.start(activity.lifecycleScope)
         launch { snapshotFlow { listOf(Journal.data.ingestions, Person.data, Store.weightKg) }.collect { Watch.changed() } }
         // Turning the feature off stops sharing.
-        launch { snapshotFlow { Features.on("watch") }.collect { if (!it) Watch.stop() } }
-        snapshotFlow { listOf(Journal.data, Store.saved, Store.weightKg, Store.weightUnit, Person.data) }.collect { Account.changed() }
+        snapshotFlow { Features.on("watch") }.collect { if (!it) Watch.stop() }
     }
     // With the lock on, the app's own preview among recent apps shows nothing.
     LaunchedEffect(Vault.on) {
@@ -178,7 +174,8 @@ fun App() {
                                         "medicines" -> MedicinesScreen()
                                         "features" -> FeaturesScreen()
                                         "privacy" -> PrivacyScreen()
-                                        "account" -> AccountScreen()
+                                        "migrate" -> MigrateScreen()
+                                        "lock-after" -> LockAfterScreen()
                                         "language" -> LanguageScreen()
                                         "appearance" -> AppearanceScreen()
                                         "essay" -> EssayScreen()

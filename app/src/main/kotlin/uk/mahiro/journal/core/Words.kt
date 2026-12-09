@@ -262,4 +262,15 @@ private val EXTRA: Map<String, Pair<String, String>> = mapOf(
         ("日誌是您自己的紀錄，只保存在這台裝置上；記錄的內容由您自行負責。" to "日志是您自己的记录，只保存在这台设备上；记录的内容由您自行负责。"),
     "This file isn’t a journal exported from Oyama Journal." to ("此檔案不是從 Oyama Journal 匯出的日誌。" to "此文件不是从 Oyama Journal 导出的日志。"),
     "kg" to ("公斤" to "公斤"),
+    // Moving here from the website, now that there is no account in the app.
+    "Migrate from Oyama Journal Web" to ("從 Oyama Journal 網頁版遷移" to "从 Oyama Journal 网页版迁移"),
+    "On https://journal.mahiro.uk in the browser that holds your journal, Settings has “Export the journal”." to
+        ("在保存著日誌的瀏覽器裡，https://journal.mahiro.uk 的「設定」中有「匯出日誌」。" to "在保存着日志的浏览器里，https://journal.mahiro.uk 的“设置”中有“导出日志”。"),
+    "It saves one file, oyama-journal.json, with your doses, weighings, HRT records, medicines, limits and products." to
+        ("它會存下一個檔案 oyama-journal.json，裡面有用藥紀錄、體重、HRT 紀錄、藥物、上限和產品。" to "它会保存一个文件 oyama-journal.json，里面有用药记录、体重、HRT 记录、药物、上限和产品。"),
+    "Chosen here, the file is added to what this app already has. Nothing is replaced, and a dose already here isn’t added twice." to
+        ("在這裡選取後，檔案的內容會加進此 App 已有的紀錄。不會取代任何東西，已有的用藥也不會重複加入。" to "在这里选择后，文件的内容会加进此 App 已有的记录。不会替换任何东西，已有的用药也不会重复加入。"),
+    "Choose the file" to ("選取檔案" to "选择文件"),
+    "Saved substances and settings aren’t in the file; they stay on the web." to ("收藏和設定不在檔案裡，仍留在網頁版。" to "收藏和设置不在文件里，仍留在网页版。"),
+    "Export it any time" to ("隨時可以匯出" to "随时可以导出"),
 )
