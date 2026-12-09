@@ -369,15 +369,16 @@ fun stageWord(ds: List<ChartDose>, at: Double): String {
 
 /** A session: each substance's doses added into one curve, over the hours of the night. */
 @Composable
-fun SessionChart(doses: List<ChartDose>, now: Long?, modifier: Modifier = Modifier, tall: Boolean = false, marks: List<Feeling> = emptyList()) {
+fun SessionChart(doses: List<ChartDose>, now: Long?, modifier: Modifier = Modifier, tall: Boolean = false, marks: List<Feeling> = emptyList(), still: Boolean = false) {
     if (doses.isEmpty()) return
     val measurer = rememberTextMeasurer()
     val scrub = rememberScrub()
     val key = doses.joinToString { it.id + it.time }
     val groups = remember(key) { stacks(doses) }
     val landing = 900 + groups.size * 80
-    val clock = remember(key) { Animatable(0f) }
-    LaunchedEffect(key) { clock.animateTo((landing + 300).toFloat(), tween(landing + 300, easing = LinearEasing)) }
+    // Still, for a picture: drawn as it lands, at once.
+    val clock = remember(key) { Animatable(if (still) (landing + 300).toFloat() else 0f) }
+    if (!still) LaunchedEffect(key) { clock.animateTo((landing + 300).toFloat(), tween(landing + 300, easing = LinearEasing)) }
     val grid = c.chartGrid
     val axis = c.chartAxis
     val ink = m.onSurface

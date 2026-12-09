@@ -328,6 +328,7 @@ fun SessionScreen(id: String) {
         subtitle = sessionName(s),
         back = true,
         actions = {
+            if (details != null && Features.on("picture")) SavePicture(s, details)
             FilledTonalIconToggleButton(checked = meta.favorite == true, onCheckedChange = { on -> Journal.setMeta(s.id) { it.copy(favorite = on) } }, shapes = IconButtonDefaults.toggleableShapes()) {
                 Glyph("heart", 22.dp, stroke = if (meta.favorite == true) 2.5f else 1.75f)
             }
