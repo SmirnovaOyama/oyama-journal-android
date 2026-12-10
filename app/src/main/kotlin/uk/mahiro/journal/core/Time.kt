@@ -307,29 +307,40 @@ private fun stackSpan(ds: List<ChartDose>): Pair<Double, Double> {
     return timed.minOf { it.time }.toDouble() to timed.maxOf { it.last + it.course!!.over * MINUTE }
 }
 
-fun stackPieces(ds: List<ChartDose>, x: (Double) -> Float, y: (Double) -> Float): List<Piece> {
-    val timed = ds.filter { it.course != null }
-    // Something with no timing known (a substance of the reader's own) has a mark on the baseline and no curve.
-    if (timed.isEmpty()) return emptyList()
-    if (timed.size == 1 && timed[0].until == null) return curvePieces(timed[0], x, y)
-    val (a, b) = stackSpan(timed)
-    val n = 240
-    val pts = (0..n).map { k ->
-        val t = a + (b - a) * k / n
-        x(t) to y(timed.sumOf { levelAt(it, t) })
+/** A substance's doses in the stretches they run together: a dose taken after the last has wholly worn off begins another. */
+private fun runs(timed: List<ChartDose>): List<List<ChartDose>> {
+    val out = mutableListOf<MutableList<ChartDose>>()
+    var end = 0.0
+    for (d in timed.sortedBy { it.time }) {
+        if (out.isEmpty() || d.time >= end) out += mutableListOf(d) else out.last() += d
+        end = max(end, d.last + d.course!!.over * MINUTE)
     }
-    return (1..n).map { Piece.Line(pts[it - 1].first, pts[it - 1].second, pts[it].first, pts[it].second) }
+    return out
+}
+
+fun stackPieces(ds: List<ChartDose>, x: (Double) -> Float, y: (Double) -> Float): List<Piece> {
+    // Something with no timing known (a substance of the reader's own) has a mark on the baseline and no curve.
+    // Each stretch is drawn by itself, so nothing is drawn along the baseline between one and the next.
+    return runs(ds.filter { it.course != null }).flatMap { run ->
+        if (run.size == 1 && run[0].until == null) return@flatMap curvePieces(run[0], x, y)
+        val (a, b) = stackSpan(run)
+        val n = 240
+        val pts = (0..n).map { k ->
+            val t = a + (b - a) * k / n
+            x(t) to y(run.sumOf { levelAt(it, t) })
+        }
+        (1..n).map { Piece.Line(pts[it - 1].first, pts[it - 1].second, pts[it].first, pts[it].second) }
+    }
 }
 
 fun stackTop(doses: List<ChartDose>): Double {
     var top = 1.0
-    for (ds in stacks(doses)) {
-        val timed = ds.filter { it.course != null }
-        if (timed.size < 2) continue
-        val (a, b) = stackSpan(timed)
+    for (ds in stacks(doses)) for (run in runs(ds.filter { it.course != null })) {
+        if (run.size < 2) continue
+        val (a, b) = stackSpan(run)
         for (k in 0..240) {
             val t = a + (b - a) * k / 240
-            top = max(top, timed.sumOf { levelAt(it, t) })
+            top = max(top, run.sumOf { levelAt(it, t) })
         }
     }
     return top
