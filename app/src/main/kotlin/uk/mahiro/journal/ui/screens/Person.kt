@@ -1,0 +1,145 @@
+package uk.mahiro.journal.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import uk.mahiro.journal.core.Catalogue
+import uk.mahiro.journal.core.FEATURES
+import uk.mahiro.journal.core.Features
+import uk.mahiro.journal.core.PairResult
+import uk.mahiro.journal.core.Person
+import uk.mahiro.journal.core.VERDICT
+import uk.mahiro.journal.core.checkPair
+import uk.mahiro.journal.core.nameOf
+import uk.mahiro.journal.core.rank
+import uk.mahiro.journal.core.search
+import uk.mahiro.journal.core.tr
+import uk.mahiro.journal.ui.Footnote
+import uk.mahiro.journal.ui.Glyph
+import uk.mahiro.journal.ui.IconBtn
+import uk.mahiro.journal.ui.LocalNav
+import uk.mahiro.journal.ui.Molecule
+import uk.mahiro.journal.ui.Page
+import uk.mahiro.journal.ui.Screen
+import uk.mahiro.journal.ui.SearchField
+import uk.mahiro.journal.ui.SectionTitle
+import uk.mahiro.journal.ui.Segment
+import uk.mahiro.journal.ui.SubstanceRow
+import uk.mahiro.journal.ui.T
+import uk.mahiro.journal.ui.Toggle
+import uk.mahiro.journal.ui.Type
+import uk.mahiro.journal.ui.c
+import uk.mahiro.journal.ui.m
+
+/* What the journal knows of the person besides their doses: the medicines
+   taken every day (pages/Medicines.tsx), and which of the journal's extras
+   are on (pages/Features.tsx). */
+
+/** The pairs among these that are a caution or worse, worst first. */
+@Composable
+fun medicinePairs(ids: List<String>): List<PairResult> {
+    val entries = ids.mapNotNull { Catalogue.byId[it] }
+    val details = detailsOf(entries.map { it.id }) ?: return emptyList()
+    return remember(entries, details) {
+        val out = ArrayList<PairResult>()
+        for (i in entries.indices) for (j in i + 1 until entries.size) out += checkPair(entries[i], entries[j], details[entries[i].id], details[entries[j].id], Catalogue.matrix)
+        out.filter { rank(it.verdict) >= rank("Caution") }.sortedByDescending { rank(it.verdict) }
+    }
+}
+
+@Composable
+fun MedicinesScreen() {
+    val nav = LocalNav.current
+    var q by rememberSaveable { mutableStateOf("") }
+    val meds = Person.data.medicines.filter { it.value.on }.entries.sortedByDescending { it.value.at }.map { it.key to it.value.name }
+    val hits = remember(q, meds) { if (q.isBlank()) emptyList() else search(Catalogue.index, q, 30).filter { h -> h.entry.learn != true && meds.none { it.first == h.entry.id } }.take(6) }
+    val pairs = medicinePairs(meds.map { it.first })
+    val palette = c
+    Page(title = tr("Daily medicines"), back = true) {
+        item(key = "says") {
+            T(tr("This is for what you take every day, such as an antidepressant, lithium or a hormone. The mix checker, substance pages and the dose form treat it as already taken."), Type.sm, m.onSurfaceVariant, Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
+        }
+        item(key = "find") { SearchField(q, { q = it }, tr("Name or brand name"), Modifier.padding(vertical = 8.dp)) }
+        if (isCareSearch(q)) careNote(q)
+        if (q.isNotBlank() && hits.isEmpty() && !isCareSearch(q)) item(key = "none") {
+            T(tr("No results for “{0}”.", q.trim()), Type.sm, m.onSurfaceVariant, Modifier.padding(16.dp))
+        }
+        hits.forEachIndexed { k, h ->
+            item(key = "hit-" + h.entry.id) {
+                SubstanceRow(h.entry, k, hits.size, sub = h.cas?.let { tr("CAS {0}", it) } ?: h.via?.let { tr("Also called {0}", it) }, band = false) {
+                    Person.setMedicine(h.entry.id, h.entry.name, true)
+                    q = ""
+                }
+            }
+        }
+        if (meds.isNotEmpty()) {
+            item(key = "every") { SectionTitle(tr("Every day")) }
+            meds.forEachIndexed { k, (id, name) ->
+                item(key = "med-$id") {
+                    val e = Catalogue.byId[id]
+                    val shown = e?.let { nameOf(it) } ?: name
+                    Segment(
+                        k, meds.size,
+                        Modifier.animateItem(),
+                        onClick = { if (e != null) nav.push(Screen.Substance(id)) },
+                        leading = e?.let { { Molecule(id, 40.dp) } },
+                        trailing = { IconBtn("close", tr("Remove {0}", shown)) { Person.setMedicine(id, name, false) } },
+                    ) { T(shown, maxLines = 1) }
+                }
+            }
+        }
+        if (pairs.isNotEmpty()) {
+            item(key = "together") { SectionTitle(tr("Together")) }
+            pairs.forEachIndexed { k, p ->
+                item(key = "pair-" + p.a.id + p.b.id) {
+                    val v = VERDICT.getValue(p.verdict)
+                    Segment(
+                        k, pairs.size,
+                        onClick = { nav.show(Screen.Mix(listOf(p.a.id, p.b.id))) },
+                        trailing = {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                T(tr(v.label), Type.smStrong, verdictColor(palette, p.verdict))
+                                Glyph("chevron-right", 20.dp, m.onSurfaceVariant)
+                            }
+                        },
+                    ) { T("${nameOf(p.a)} + ${nameOf(p.b)}") }
+                }
+            }
+            item(key = "together-says") {
+                Footnote(tr("What the sources say about taking these together. If they were prescribed together, that was your prescriber’s call. Don’t stop either one because of this; ask your prescriber."), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            }
+        }
+        item(key = "kept") { Footnote(tr("Everything stays on this device and is never sent anywhere."), Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) }
+    }
+}
+
+@Composable
+fun FeaturesScreen() {
+    Page(title = tr("Features"), back = true) {
+        item(key = "says") {
+            T(tr("All of these are on by default. Turning one off hides it, but anything it saved (limits, medicines, products) is kept and comes back when you turn it on again."), Type.sm, m.onSurfaceVariant, Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
+        }
+        for (g in FEATURES) {
+            item(key = "g-" + g.group) { SectionTitle(tr(g.group)) }
+            g.items.forEachIndexed { k, f ->
+                item(key = "f-" + f.id) {
+                    Segment(
+                        k, g.items.size,
+                        onClick = { Features.set(f.id, !Features.on(f.id)) },
+                        supporting = { T(tr(f.says), Type.sm) },
+                        trailing = { Toggle(Features.on(f.id)) { Features.set(f.id, it) } },
+                    ) { T(tr(f.label)) }
+                }
+            }
+        }
+    }
+}

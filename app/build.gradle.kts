@@ -31,6 +31,7 @@ val syncWeb = tasks.register<Exec>("syncWeb") {
     inputs.file(repo.resolve("src/lib/care.ts"))
     inputs.file(repo.resolve("src/components/CareNote.tsx"))
     inputs.file(repo.resolve("public/app-icon-512-maskable.png"))
+    inputs.files(repo.resolve("public/essay-rain.jpg"), repo.resolve("public/essay-autumn.jpg"))
     inputs.files(
         fileTree(repo.resolve("src/lib")) { include("mix.ts", "traits.ts", "journal.ts", "spring.ts", "molsvg.ts", "zh-*.ts") },
         repo.resolve("src/components/Doodle.tsx"),
@@ -60,6 +61,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // A second copy beside the installed one, with data of its own: ./gradlew :app:installDebug -Pbeside
+            if (project.hasProperty("beside")) applicationIdSuffix = ".beside"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -74,6 +79,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     sourceSets["main"].assets.srcDir(web.get().asFile.resolve("assets"))

@@ -31,7 +31,12 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uk.mahiro.journal.core.FEATURES
+import uk.mahiro.journal.core.Features
 import uk.mahiro.journal.core.Journal
+import uk.mahiro.journal.core.Catalogue
+import uk.mahiro.journal.core.Person
+import uk.mahiro.journal.core.Vault
 import uk.mahiro.journal.core.Lang
 import uk.mahiro.journal.core.Store
 import uk.mahiro.journal.core.Words
@@ -51,6 +56,9 @@ import uk.mahiro.journal.ui.Screen
 import uk.mahiro.journal.ui.SectionTitle
 import uk.mahiro.journal.ui.Segmented
 import uk.mahiro.journal.ui.SettingsRow
+import uk.mahiro.journal.ui.Segment
+import uk.mahiro.journal.ui.lift
+import uk.mahiro.journal.ui.riseThrough
 import uk.mahiro.journal.ui.T
 import uk.mahiro.journal.ui.Type
 import uk.mahiro.journal.ui.m
@@ -105,7 +113,6 @@ fun SettingsScreen() {
     val scope = rememberCoroutineScope()
     var said by remember { mutableStateOf<String?>(null) }
     var asking by remember { mutableStateOf<String?>(null) }
-    var weighing by remember { mutableStateOf(false) }
     val doses = Journal.data.ingestions.size
 
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -121,9 +128,9 @@ fun SettingsScreen() {
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val text = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() } }.getOrNull() }
-            val added = text?.let { Journal.import(it) }
+            val added = text?.let { t -> Journal.import(t) { name -> Catalogue.resolve(name)?.let { it.id to it.name } } }
             said = when {
-                added == null -> tr("This file isn’t a journal exported from Oyama Journal.")
+                added == null -> tr("This file isn’t a journal exported from here or from PsychonautWiki Journal.")
                 added == 0 -> tr("Nothing new to import: everything in it is already here.")
                 else -> tr("Added {0}.", if (added == 1) tr("1 dose") else tr("{0} doses", added))
             }
@@ -134,33 +141,31 @@ fun SettingsScreen() {
         item(key = "display") {
             Column {
                 SectionTitle(tr("Display"))
-                Block {
-                    T(tr("Language"), Type.smStrong)
-                    Segmented(listOf(Lang.Hans, Lang.Hant, Lang.En).map { it to it.label }, Words.lang, Modifier.padding(top = 8.dp)) { next -> scope.launch { speak(context, next) } }
-                    T(tr("Appearance"), Type.smStrong, modifier = Modifier.padding(top = 20.dp))
-                    Segmented(
-                        listOf("system" to tr("System"), "light" to trSense("Light", "theme"), "dark" to tr("Dark")),
-                        Store.theme,
-                        Modifier.padding(top = 8.dp),
-                    ) { Store.chooseTheme(it) }
-                }
+                SettingsRow(0, 2, tr("Language"), value = Words.lang.label, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("language")) }
+                SettingsRow(1, 2, tr("Appearance"), value = THEMES.first { it.first == Store.theme }.second(), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("appearance")) }
             }
         }
         item(key = "you") {
             Column {
                 SectionTitle(tr("About you"))
-                SettingsRow(0, 1, tr("Body weight"), value = Store.weightKg?.let { "${num(it)} ${tr("kg")}" } ?: tr("Not set"), trailing = { Chevron() }) { weighing = true }
+                val meds = Features.on("medicines")
+                val rows = if (meds) 3 else 2
+                if (meds) SettingsRow(0, rows, tr("Daily medicines"), value = Person.medicines.size.let { if (it == 0) tr("None") else it.toString() }, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("medicines")) }
+                val off = FEATURES.flatMap { it.items }.count { !Features.on(it.id) }
+                SettingsRow(rows - 2, rows, tr("Features"), value = if (off > 0) tr("{0} off", off) else tr("All on"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("features")) }
+                SettingsRow(rows - 1, rows, tr("Lock and privacy"), value = if (Vault.on) tr("Locked") else null, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("privacy")) }
+                if (meds) Footnote(tr("Your medicines are treated as already taken in every mix check and in the dose form."), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             }
         }
         item(key = "journal") {
             Column {
                 SectionTitle(tr("Journal"))
-                SettingsRow(0, 3, tr("Export the journal"), value = if (doses == 1) tr("1 dose") else tr("{0} doses", doses)) { export.launch("oyama-journal.json") }
-                SettingsRow(1, 3, tr("Import a journal")) { import.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
-                SettingsRow(2, 3, tr("Delete the journal"), danger = true) { if (doses > 0) asking = "journal" }
-                val appear = Motion.effects<Float>()
-                val leave = Motion.effectsFast<Float>()
-                AnimatedContent(said, transitionSpec = { fadeIn(appear) togetherWith fadeOut(leave) }, label = "said") { line ->
+                SettingsRow(0, 4, tr("Export the journal"), value = if (doses == 1) tr("1 dose") else tr("{0} doses", doses)) { export.launch("oyama-journal.json") }
+                SettingsRow(1, 4, tr("Import a journal")) { import.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
+                SettingsRow(2, 4, tr("Migrate from Oyama Journal Web"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("migrate")) }
+                SettingsRow(3, 4, tr("Delete the journal"), danger = true) { if (doses > 0) asking = "journal" }
+                val up = lift()
+                AnimatedContent(said, transitionSpec = { riseThrough(up) }, label = "said") { line ->
                     Footnote(line ?: tr("Stored only on this device. Export it to keep a copy."), Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
                 }
             }
@@ -176,11 +181,12 @@ fun SettingsScreen() {
         item(key = "about") {
             Column {
                 SectionTitle(tr("About"))
-                SettingsRow(0, 5, tr("In an emergency"), trailing = { Chevron() }) { nav.push(Screen.Emergency) }
-                SettingsRow(1, 5, tr("Disclaimer"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("disclaimer")) }
-                SettingsRow(2, 5, tr("Show the intro again"), trailing = { Chevron() }) { Store.markOnboarded(false) }
-                SettingsRow(3, 5, tr("Website"), value = "journal.mahiro.uk", trailing = { Out() }) { openLink(context, SITE) }
-                SettingsRow(4, 5, "GitHub", value = tr("Source code"), trailing = { Out() }) { openLink(context, REPO) }
+                SettingsRow(0, 6, tr("In an emergency"), trailing = { Chevron() }) { nav.push(Screen.Emergency) }
+                SettingsRow(1, 6, tr("A Borrowed Spring"), value = tr("Essay"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("essay")) }
+                SettingsRow(2, 6, tr("Disclaimer"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("disclaimer")) }
+                SettingsRow(3, 6, tr("Show the intro again"), trailing = { Chevron() }) { Store.markOnboarded(false) }
+                SettingsRow(4, 6, tr("Website"), value = "journal.mahiro.uk", trailing = { Out() }) { openLink(context, SITE) }
+                SettingsRow(5, 6, "GitHub", value = tr("Source code"), trailing = { Out() }) { openLink(context, REPO) }
             }
         }
         item(key = "sources") { SectionTitle(tr("Sources")) }
@@ -207,30 +213,34 @@ fun SettingsScreen() {
             asking = null
         }, onNo = { asking = null })
     }
-    if (weighing) {
-        var text by rememberSaveable { mutableStateOf(Store.weightKg?.let { num(it) } ?: "") }
-        val kg = text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in 20.0..400.0 }
-        AlertDialog(
-            onDismissRequest = { weighing = false },
-            title = { T(tr("Body weight"), Type.titleMd) },
-            text = {
-                Field(text, { text = it }, tr("Body weight"), Modifier.fillMaxWidth(), suffix = tr("kg"), keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-            },
-            confirmButton = {
-                Btn(tr("Save"), kind = BtnKind.Text, enabled = kg != null) {
-                    Store.chooseWeight(kg)
-                    weighing = false
+}
+
+/** The appearance's three choices, each under its name. */
+private val THEMES: List<Pair<String, () -> String>> = listOf("system" to { tr("System") }, "light" to { trSense("Light", "theme") }, "dark" to { tr("Dark") })
+
+/** One thing chosen from a few, on a page of its own: each a row, the one in use ticked. */
+@Composable
+internal fun <K> ChoicePage(title: String, choices: List<Pair<K, String>>, chosen: K, onChoose: (K) -> Unit) {
+    Page(title = title, back = true) {
+        item(key = "choices") {
+            Column {
+                choices.forEachIndexed { n, (k, label) ->
+                    Segment(n, choices.size, onClick = { onChoose(k) }, trailing = if (k == chosen) ({ Glyph("check", 22.dp, m.primary, stroke = 2.4f) }) else null) { T(label) }
                 }
-            },
-            dismissButton = {
-                if (Store.weightKg != null) Btn(tr("Delete body weight"), kind = BtnKind.Text) {
-                    Store.chooseWeight(null)
-                    weighing = false
-                } else Btn(tr("Cancel"), kind = BtnKind.Text) { weighing = false }
-            },
-        )
+            }
+        }
     }
 }
+
+@Composable
+fun LanguageScreen() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    ChoicePage(tr("Language"), listOf(Lang.Hans, Lang.Hant, Lang.En).map { it to it.label }, Words.lang) { next -> scope.launch { speak(context, next) } }
+}
+
+@Composable
+fun AppearanceScreen() = ChoicePage(tr("Appearance"), THEMES.map { it.first to it.second() }, Store.theme) { Store.chooseTheme(it) }
 
 /** What the catalogue is and isn't, and the law where its readers are. */
 @Composable

@@ -1,13 +1,11 @@
 package uk.mahiro.journal.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -26,7 +24,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -106,7 +114,7 @@ fun tierColor(p: Palette, band: String): Color = when (band) {
 }
 
 /** [height, lift, shift] of each broken tick, as the site's LevelRail has them. */
-private val SHARDS = listOf(
+internal val SHARDS = listOf(
     intArrayOf(9, 0, 0), intArrayOf(5, 7, 1), intArrayOf(13, -3, 0), intArrayOf(0, 0, 0), intArrayOf(4, 11, -1), intArrayOf(11, 2, 1), intArrayOf(6, -4, 0),
     intArrayOf(15, 4, 0), intArrayOf(3, 1, 2), intArrayOf(0, 0, 0), intArrayOf(8, 9, -1), intArrayOf(12, -2, 0), intArrayOf(4, 5, 1), intArrayOf(10, 0, -1),
 )
@@ -125,6 +133,16 @@ fun LevelRail(
     follow: Boolean,
     modifier: Modifier = Modifier,
     said: String = "",
+    /** The range's two ends as written, when the rail isn't on the amount's own scale. */
+    marks: Pair<String, String>? = null,
+    /** Off: only shown, and a finger on it is left to whatever is under it. */
+    touch: Boolean = true,
+    /** Off: the caller moves the scale itself, frame by frame. On, a new scale (another route) is glided to. */
+    glide: Boolean = true,
+    /** Off: no amount yet. The scale is drawn with nothing read off it. */
+    shown: Boolean = true,
+    /** Off: a touch counts once it is a tap or a carry sideways, so a page scrolled from here changes nothing (a form). */
+    eager: Boolean = true,
     onPress: (fraction: Float) -> Unit,
     onCarry: (fraction: Float) -> Unit,
     onLift: () -> Unit,
@@ -138,21 +156,58 @@ fun LevelRail(
     LaunchedEffect(value, follow) { if (follow) spot.snapTo(at(value)) else spot.animateTo(at(value), Motion.settle()) }
     val grow = remember { Animatable(0f) }
     LaunchedEffect(Unit) { grow.animateTo(1300f, tween(1300, easing = LinearEasing)) }
+    // Another scale (a route's own doses): the range, each level's start and the break glide to where they now are,
+    // so the ticks change colour in a sweep, and the two numbers under the range give way to the new ones.
+    @Composable
+    fun eased(target: Float, label: String) = if (glide) animateFloatAsState(target, Motion.settle(), label = label).value else target
+    val lowAt = eased(at(band.first), "low")
+    val highAt = eased(at(band.second), "high")
+    val breakAt0 = eased(breakFrom?.let { at(it) } ?: 1.5f, "break")
+    val zoneAt = zones.mapIndexed { i, z -> key(i) { eased(at(z.from), "zone") } }
+    val ink = if (glide) animateColorAsState(tone, tween(240), label = "tone").value else tone
+    val ends = marks ?: (fmtAmount(band.first) to fmtAmount(band.second))
+    var endsShown by remember { mutableStateOf(ends) }
+    val endsIn = remember { Animatable(1f) }
+    if (glide) LaunchedEffect(ends) {
+        if (ends != endsShown) {
+            endsIn.animateTo(0f, tween(110))
+            endsShown = ends
+        }
+        endsIn.animateTo(1f, tween(260))
+    }
+    val written = if (glide) endsShown else ends
+    val there by animateFloatAsState(if (shown) 1f else 0f, tween(220), label = "there")
     val muted = m.onSurfaceVariant
     val rest = c.textMuted
-    val live = breakFrom != null && value >= breakFrom
+    val live = breakFrom != null && value >= breakFrom && shown
+    // With the amount in the broken stretch its shards twitch: a pixel or two out of place and back, in whole steps, each on its own beat.
+    var beat by remember { mutableLongStateOf(0L) }
+    if (live) HoldsExtreme()
+    if (live) LaunchedEffect(Unit) {
+        val from = withFrameNanos { it }
+        while (true) withFrameNanos { beat = (it - from) / 1_000_000 }
+    }
     val small = Type.caption
+    // The newest of each: the gesture below outlives the composition it began in.
+    val press by rememberUpdatedState(onPress)
+    val carry by rememberUpdatedState(onCarry)
+    val lift by rememberUpdatedState(onLift)
     Canvas(
-        modifier.fillMaxWidth().height(56.dp).semantics { contentDescription = said }.pointerInput(Unit) {
+        modifier.fillMaxWidth().height(56.dp).semantics { contentDescription = said }.pointerInput(touch, eager) {
+            if (!touch) return@pointerInput
             awaitEachGesture {
                 val s = 1.dp.toPx()
                 fun fraction(x: Float) = ((x - s) / max(1f, size.width - 2 * s)).coerceIn(0f, 1f)
                 val down = awaitFirstDown(requireUnconsumed = false)
-                onPress(fraction(down.position.x))
+                if (eager) press(fraction(down.position.x))
                 var sideways = false
+                var tapped = false
                 while (true) {
                     val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                    if (!change.pressed) break
+                    if (!change.pressed) {
+                        tapped = !sideways && !change.isConsumed
+                        break
+                    }
                     if (!sideways) {
                         val dx = abs(change.position.x - down.position.x)
                         val dy = abs(change.position.y - down.position.y)
@@ -161,10 +216,11 @@ fun LevelRail(
                     }
                     if (sideways) {
                         change.consume()
-                        onCarry(fraction(change.position.x))
+                        carry(fraction(change.position.x))
                     }
                 }
-                onLift()
+                if (!eager && tapped) press(fraction(down.position.x))
+                lift()
             }
         },
     ) {
@@ -173,26 +229,28 @@ fun LevelRail(
         val count = (w / s / 7).roundToInt().coerceIn(24, 96)
         val last = count - 1
         val pos = spot.value * last
-        val bandL = ceil(at(band.first) * last).toInt()
-        val bandR = floor(at(band.second) * last).toInt()
-        val breakAt = breakFrom?.let { ceil(at(it) * last).toInt() } ?: Int.MAX_VALUE
-        val starts = zones.map { ceil(at(it.from) * last).toInt() to it.color }
+        val bandL = ceil(lowAt * last - 1e-3f).toInt()
+        val bandR = floor(highAt * last + 1e-3f).toInt()
+        val breakAt = ceil(breakAt0 * last - 1e-3f).toInt()
+        val starts = zones.mapIndexed { i, z -> ceil((zoneAt.getOrNull(i) ?: at(z.from)) * last - 1e-3f).toInt() to z.color }
         fun tickX(i: Float) = s + i / last * (w - 2 * s)
         val baseline = 20 * s + 18 * s
 
         for (i in 0..last) {
             val colour = starts.lastOrNull { i >= it.first }?.second ?: rest
-            val reached = if (i <= pos) 1f else 0.4f
+            val reached = if (i <= pos) 0.4f + 0.6f * there else 0.4f
             val grown = Tok.easeOut.transform(((grow.value - i * 7) / 420f).coerceIn(0f, 1f))
             val x = tickX(i.toFloat())
             if (i >= breakAt) {
                 // Past Extreme the scale breaks: two shards where a tick stood.
                 val pair = listOf(SHARDS[i % 14], SHARDS[(i * 3 + 5) % 14])
+                val k = i - breakAt
                 pair.forEachIndexed { n, (h, lift, shift) ->
                     if (h == 0) return@forEachIndexed
+                    val (jx, jy) = if (live) twitch(beat + ((k * 7 + n * 4) % 11) * 110L) else STILL
                     val tall = (if (n == 0) h else max(3, h - 3)) * s * grown
-                    val sx = x + shift * s + (if (n == 1) 2.5f * s else 0f)
-                    val bottom = baseline - lift * s
+                    val sx = x + (shift + jx) * s + (if (n == 1) 2.5f * s else 0f)
+                    val bottom = baseline - (lift - jy) * s
                     drawLine(colour.copy(alpha = reached * (if (n == 0) 1f else 0.55f)), Offset(sx, bottom), Offset(sx, bottom - tall), 1.5f * s, StrokeCap.Butt)
                 }
             } else {
@@ -204,27 +262,124 @@ fun LevelRail(
         // The amount being read: one taller tick, and its level named above it.
         val rx = tickX(pos)
         val tall = (if (live) 24 else 18) * s
-        if (live) drawRect(tone, Offset(rx - 1.5f * s, baseline - tall), Size(3 * s, tall))
-        else drawRoundRect(tone, Offset(rx - 1.5f * s, baseline - tall), Size(3 * s, tall), CornerRadius(1.5f * s))
-        val name = measurer.measure(label, small.copy(color = tone, fontWeight = FontWeight.SemiBold))
-        val shown = (grow.value / 300f).coerceIn(0f, 1f)
-        drawText(name, topLeft = Offset(spot.value * (w - name.size.width), (if (live) -4 * s else 0f) + (20 * s - name.size.height) / 2 - 2 * s), alpha = shown)
+        if (live) drawRect(ink, Offset(rx - 1.5f * s, baseline - tall), Size(3 * s, tall), alpha = there)
+        else drawRoundRect(ink, Offset(rx - 1.5f * s, baseline - tall), Size(3 * s, tall), CornerRadius(1.5f * s), alpha = there)
+        val name = measurer.measure(label, small.copy(color = ink, fontWeight = FontWeight.SemiBold))
+        val named = (grow.value / 300f).coerceIn(0f, 1f) * there
+        drawText(name, topLeft = Offset(spot.value * (w - name.size.width), (if (live) -4 * s else 0f) + (20 * s - name.size.height) / 2 - 2 * s), alpha = named)
 
         // The common range's two ends, under their ticks.
         val number = small.tabular.copy(color = muted, fontWeight = FontWeight.Medium)
-        val lowText = measurer.measure(fmtAmount(band.first), number)
-        val highText = measurer.measure(fmtAmount(band.second), number)
+        val lowText = measurer.measure(written.first, number)
+        val highText = measurer.measure(written.second, number)
+        val inked = endsIn.value
         val y = baseline + 3 * s
         val close = bandR - bandL < 7
         val lx = tickX(bandL.toFloat())
         val hx = tickX(bandR.toFloat())
         if (band.first == band.second) {
-            drawText(lowText, topLeft = Offset((lx - lowText.size.width / 2f).coerceIn(0f, w - lowText.size.width), y))
+            drawText(lowText, topLeft = Offset((lx - lowText.size.width / 2f).coerceIn(0f, w - lowText.size.width), y), alpha = inked)
         } else {
-            drawText(lowText, topLeft = Offset((if (close) lx - lowText.size.width else lx - lowText.size.width / 2f).coerceIn(0f, w - lowText.size.width), y))
-            drawText(highText, topLeft = Offset((if (close) hx + 2 * s else hx - highText.size.width / 2f).coerceIn(0f, w - highText.size.width), y))
+            drawText(lowText, topLeft = Offset((if (close) lx - lowText.size.width else lx - lowText.size.width / 2f).coerceIn(0f, w - lowText.size.width), y), alpha = inked)
+            drawText(highText, topLeft = Offset((if (close) hx + 2 * s else hx - highText.size.width / 2f).coerceIn(0f, w - highText.size.width), y), alpha = inked)
         }
     }
+}
+
+/**
+ * Where an amount falls on a route's scale, in a form: the rail, what an
+ * amount at that level is like, and what one this large is met with. `value`
+ * is in the row's own unit, or null while nothing is written. With `onPick`
+ * the rail sets the amount; without, it is only read. `quiet` keeps the
+ * words for the levels that want care (several rails in one list).
+ */
+@Composable
+fun AmountRail(
+    row: DoseRow,
+    value: Double?,
+    modifier: Modifier = Modifier,
+    sugar: Boolean = false,
+    quiet: Boolean = false,
+    onPick: ((Double) -> Unit)? = null,
+) {
+    val model = remember(row, sugar) { doseModel(row, sugar) }
+    var follow by remember { mutableStateOf(false) }
+    val palette = c
+    val at = value ?: model.initial
+    val band = bandOf(model, at)
+    val llo = log10(model.domain.first)
+    val lhi = log10(model.domain.second)
+    fun valueAt(p: Float): Double = stepped(model, 10.0.pow(llo + p * (lhi - llo)))
+    val unit = unitText(row.unit)
+    val rx = row.prescribed
+    val most = rx?.single ?: rx?.daily
+    val extremeInk = lerp(palette.tierExtreme, m.onSurface, 0.1f)
+    Column(modifier) {
+        LevelRail(
+            value = at,
+            band = model.seg["common"] ?: (model.start to model.start),
+            domain = model.domain,
+            label = tr(BAND_WORDS.getValue(band).label),
+            tone = tierColor(palette, band),
+            zones = BAND_ORDER.mapNotNull { b -> model.seg[b]?.let { Zone(it.first, tierColor(palette, b)) } },
+            breakFrom = model.extreme,
+            follow = follow,
+            said = tr("Amount in {0}", unit),
+            touch = onPick != null,
+            shown = value != null,
+            eager = false,
+            onPress = {
+                follow = false
+                onPick?.invoke(valueAt(it))
+            },
+            onCarry = {
+                follow = true
+                onPick?.invoke(valueAt(it))
+            },
+            onLift = { follow = false },
+        )
+        // What this amount is like, once there is one.
+        val over = value != null && band != "extreme" && most != null && value > most
+        val told = when {
+            value == null -> null
+            quiet && band !in listOf("heavy", "extreme") && !over -> null
+            else -> band to over
+        }
+        AnimatedContent(told, transitionSpec = { settleThrough() }, label = "says") { now ->
+            if (now != null) Column(focusing().padding(top = 8.dp)) {
+                val (b, above) = now
+                if (above) T(tr(if (rx?.otc == true) "Above the label’s dose." else "Above the prescribed dose."), Type.sm)
+                if (!quiet || b == "heavy" || b == "extreme") {
+                    val says = if (b != "extreme" && b != "threshold") row.says?.get(b)?.let(::dataText) ?: (if (sugar) SUGAR_SAYS[b]?.let { tr(it) } else null) else null
+                    T(says ?: tr(BAND_WORDS.getValue(b).says), if (b == "extreme") Type.smStrong else Type.sm, if (b == "extreme") extremeInk else m.onSurfaceVariant)
+                }
+            }
+        }
+        Unfolding(value != null && band == "extreme") {
+            Advisories(listOf(Advice(tr(EXTREME_WARNING), label = tr("Warning"))), focusing().padding(top = 8.dp), tone = palette.tierExtreme)
+        }
+    }
+}
+
+/** Room made for a warning, which comes into focus in it: nothing slides or is wiped open. */
+@Composable
+private fun Unfolding(open: Boolean, content: @Composable AnimatedVisibilityScope.() -> Unit) {
+    AnimatedVisibility(
+        open,
+        enter = expandVertically(Motion.spatial(), expandFrom = Alignment.Top, clip = false) + fadeIn(tween(320, 90, Tok.easeOut)),
+        exit = shrinkVertically(Motion.spatialFast(), shrinkTowards = Alignment.Top, clip = false) + fadeOut(tween(110)),
+        content = content,
+    )
+}
+
+private val STILL = 0 to 0
+
+/** Where a shard is at `ms` into its twitch (the site's shard-twitch: 1.2 s, held between its marks). */
+internal fun twitch(ms: Long): Pair<Int, Int> = when ((ms % 1200) * 100 / 1200) {
+    in 12..23 -> 1 to -2
+    in 55..66 -> -1 to 2
+    in 67..78 -> 0 to -1
+    else -> STILL
 }
 
 /** A route's doses: an amount to read off, what that amount is like, and each level's range. */
@@ -267,7 +422,9 @@ fun DoseRuler(
     Column(modifier) {
         if (label.isNotEmpty()) T(label, Type.xsStrong, m.onSurfaceVariant)
         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RollingNumber(shownNumber, rising, Type.number, if (band == "extreme") extremeInk else m.onSurface, follow)
+            // At Extreme the amount is set in pixels, as the scale under it is: the same height, on the same line.
+            if (band == "extreme") PixelNumber(shownNumber, Type.number, extremeInk)
+            else RollingNumber(shownNumber, Type.number, m.onSurface, follow)
             T(unit, Type.sm, m.onSurfaceVariant, Modifier.padding(bottom = 3.dp))
             aside(value)?.let { T(it, Type.caption.tabular, m.onSurfaceVariant, Modifier.padding(start = 4.dp, bottom = 4.dp)) }
         }
@@ -296,11 +453,11 @@ fun DoseRuler(
         val over = band != "extreme" && most != null && value > most
         AnimatedContent(
             targetState = band to over,
-            transitionSpec = { fadeIn(Motion.standard(Tok.durationBase)) togetherWith fadeOut(Motion.standard(Tok.durationInstant)) },
+            transitionSpec = { settleThrough() },
             modifier = Modifier.padding(top = 12.dp).heightIn(min = 44.dp),
             label = "says",
         ) { (b, above) ->
-            Column {
+            Column(focusing()) {
                 if (above) T(aboveLine, Type.sm)
                 val says = if (b != "extreme" && b != "threshold") row.says?.get(b)?.let(::dataText) ?: (if (sugar) SUGAR_SAYS[b]?.let { tr(it) } else null) else null
                 T(says ?: tr(BAND_WORDS.getValue(b).says), if (b == "extreme") Type.smStrong else Type.sm, if (b == "extreme") extremeInk else m.onSurfaceVariant)
@@ -350,8 +507,8 @@ fun DoseRuler(
                 }
             }
         }
-        Disclosure(band == "extreme") {
-            Advisories(listOf(Advice(tr(EXTREME_WARNING), label = tr("Warning"))), Modifier.padding(top = 8.dp, bottom = 8.dp), tone = palette.tierExtreme)
+        Unfolding(band == "extreme") {
+            Advisories(listOf(Advice(tr(EXTREME_WARNING), label = tr("Warning"))), focusing().padding(top = 8.dp, bottom = 8.dp), tone = palette.tierExtreme)
         }
         if (row.threshold != null && model.seg["threshold"] == null) {
             T(tr("Threshold {0}: below it most people feel little.", row.threshold), Type.caption, m.onSurfaceVariant, Modifier.padding(vertical = 6.dp))

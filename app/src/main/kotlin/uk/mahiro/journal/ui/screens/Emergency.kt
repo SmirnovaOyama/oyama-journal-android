@@ -182,6 +182,8 @@ private val UNTIL_HELP = listOf(
     "Tell paramedics what was taken, how much and when, and give them whatever is left. If it’s in your journal, show them the session.",
 )
 
+private val PRESSING = "If they aren’t breathing, say so on the call and start pressing on their chest: the heel of one hand on the middle of the chest, the other hand on top, arms straight, 5 to 6 cm down, about twice a second. Keep going until help takes over. The person on the line will talk you through it."
+
 private val ON_SIDE = listOf(
     "Kneel beside them and straighten their legs. Take off their glasses.",
     "Lay the arm nearest you out at a right angle to their body, elbow bent, palm up.",
@@ -216,12 +218,15 @@ fun dial(context: Context, number: String) {
 }
 
 @Composable
-private fun Lines(lines: List<String>, numbered: Boolean = false, modifier: Modifier = Modifier) {
+private fun Lines(lines: List<String>, numbered: Boolean = false, modifier: Modifier = Modifier, under: (String) -> (@Composable () -> Unit)? = { null }) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         lines.forEachIndexed { k, line ->
             Row {
                 T(if (numbered) "${k + 1}." else "•", Type.body.tabular, m.onSurfaceVariant, Modifier.width(24.dp))
-                T(tr(line), Type.body, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    T(tr(line), Type.body)
+                    under(line)?.invoke()
+                }
             }
         }
     }
@@ -302,13 +307,20 @@ fun EmergencyScreen() {
                 }
             }) { T(tr(p.name)) }
         }
-        item(key = "elsewhere") { Footnote(tr("Elsewhere, try 112: many mobile networks connect it to the local emergency number."), Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+        item(key = "elsewhere") {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Footnote(tr("Elsewhere, try 112: many mobile networks connect it to the local emergency number."))
+                Position(Modifier.padding(top = 12.dp))
+            }
+        }
+        item(key = "crew") { CrewCard() }
 
         item(key = "first-aid") {
             Column {
                 SectionTitle(tr("First aid"))
                 Block {
-                    Lines(UNTIL_HELP)
+                    Lines(UNTIL_HELP, under = { line -> if (line == PRESSING) ({ Metronome(Modifier.padding(top = 8.dp)) }) else null })
+                    ReadAloud(UNTIL_HELP.map { tr(it) }, Modifier.padding(top = 12.dp))
                     Btn(tr("Open the journal"), Modifier.padding(top = 12.dp), BtnKind.Tonal, icon = "log") { nav.go(Tab.Journal) }
                 }
             }
@@ -319,6 +331,7 @@ fun EmergencyScreen() {
                 Block {
                     T(tr("The recovery position, for someone who can’t be woken but is breathing normally."), Type.sm, m.onSurfaceVariant, Modifier.padding(bottom = 12.dp))
                     Lines(ON_SIDE, numbered = true)
+                    ReadAloud(ON_SIDE.map { tr(it) }, Modifier.padding(top = 12.dp))
                 }
             }
         }

@@ -56,6 +56,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import uk.mahiro.journal.core.VERDICT
+import uk.mahiro.journal.core.checkPair
+import uk.mahiro.journal.core.Person
 import uk.mahiro.journal.core.Catalogue
 import uk.mahiro.journal.core.Course
 import uk.mahiro.journal.core.Detail
@@ -291,6 +294,7 @@ fun SubstanceScreen(id: String) {
         item(key = "what") { Header(detail, entry) }
         item(key = "last") { LastLogged(detail) }
         advisories(detail)
+        item(key = "with-medicines") { WithMedicines(detail.id) }
         if (reference) item(key = "reference") {
             T(
                 if (detail.source != "Wikidata") tr("No doses are given for it here.")
@@ -321,6 +325,9 @@ fun SubstanceScreen(id: String) {
                     }
                     DoseAdvice(detail, dose)
                 }
+            }
+            if (dose != null && tooSmallToWeigh(dose)) item(key = "volumetric-${detail.id}-$roa") {
+                Volumetric(dose, detail.id, nameOf(detail), Regex("benzodiazepine", RegexOption.IGNORE_CASE).containsMatchIn(detail.chemicalClass ?: ""))
             }
             if (detail.doseRows.any { it.absorbed != null }) item(key = "absorption") { Absorption(detail.doseRows, roa) { route = it } }
         }
@@ -355,7 +362,11 @@ private fun Header(detail: Detail, entry: Entry?) {
     }
     Block(padding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Molecule(detail.id, 88.dp)
+            // The drawing opens its own page, where it turns in space.
+            val nav = LocalNav.current
+            Surface(onClick = { nav.push(Screen.Structure(detail.id)) }, enabled = drawing != null, color = Color.Transparent, shape = RoundedCornerShape(16.dp)) {
+                Molecule(detail.id, 88.dp)
+            }
             Column(Modifier.weight(1f)) {
                 T(describe(detail.category, detail.chemicalClass ?: entry?.chemicalClass ?: ""), Type.sm)
                 if (aliases.isNotEmpty()) T(tr("Also called ") + aliases.take(6).joinToString(", "), Type.caption, m.onSurfaceVariant, Modifier.padding(top = 4.dp))
@@ -806,4 +817,21 @@ private fun QuotedFrom(q: Quoted) {
     if (q.text == null && q.source == null) return
     val name = q.source ?: "Wikipedia"
     Cite(if (q.page != null) listOf((if (name == "PsychonautWiki") name else "Wikipedia") to q.url) else citeNames(name).map { (n, _) -> dataText(n) to q.url })
+}
+
+/** What this does with the medicines taken every day, where that's a caution or worse. */
+@Composable
+private fun WithMedicines(id: String) {
+    val me = Catalogue.byId[id] ?: return
+    val meds = Person.medicines.mapNotNull { Catalogue.byId[it.first] }.filter { it.id != id }
+    if (meds.isEmpty()) return
+    val details = detailsOf((meds.map { it.id } + id).distinct()) ?: return
+    val pairs = meds.map { checkPair(me, it, details[id], details[it.id], Catalogue.matrix) }.filter { rank(it.verdict) >= rank("Caution") }.sortedByDescending { rank(it.verdict) }
+    if (pairs.isEmpty()) return
+    val danger = pairs.any { VERDICT.getValue(it.verdict).tone == "danger" }
+    Advisories(
+        pairs.map { p -> val v = VERDICT.getValue(p.verdict); Advice(tr("{0} with {1}, which you take every day. {2}", tr(v.label), nameOf(p.b), tr(v.meaning))) },
+        Modifier.padding(top = 8.dp),
+        tone = if (danger) c.danger else c.warning,
+    )
 }

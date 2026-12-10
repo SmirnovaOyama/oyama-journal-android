@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.nativeCanvas
@@ -43,8 +44,12 @@ import uk.mahiro.journal.gen.SHADE
 import uk.mahiro.journal.gen.TINT
 import uk.mahiro.journal.gen.Tok
 import uk.mahiro.journal.gen.WASH
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sign
+import kotlin.math.sin
 
 /* The site's drawings, in its own ink: the line icons (icons/glyphs.ts, a
    24-unit grid), the washed doodles (Doodle.tsx, 40 units), and a
@@ -56,10 +61,78 @@ private fun pathOf(d: String): Path = parsed.getOrPut(d) { PathParser().parsePat
 
 private fun pen(width: Float) = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
+/* A session's mark (components/SessionMark.tsx): what was taken, as a solid
+   disc in each substance's colour, the first on the left. Two or three sit in
+   a row, each tucked a little under the next; four or more sit round the
+   centre as a pinwheel, each under one neighbour and over the other. A thin
+   cut of the ground's own colour keeps each disc's edge clear where they meet. */
+@Composable
+fun SessionMark(colors: List<Color>, size: Dp = 28.dp, modifier: Modifier = Modifier, ground: Color = m.surface) {
+    val none = m.outlineVariant
+    Canvas(modifier.size(size)) {
+        val box = this.size.width
+        val shown = colors.take(10).ifEmpty { listOf(none) }
+        val n = shown.size
+        val wheel = n >= 4
+        val mid = box / 2f
+        val gap = box * 1.5f / 28f
+        val chord = if (n == 4) 1.55f else 1.6f
+        val sine = sin(PI / max(n, 2)).toFloat()
+        val fit = (mid - gap - 0.5f) / (1 + chord / (2 * sine))
+        val r = when {
+            n == 1 -> box * 0.21f
+            n == 2 -> box * 0.19f
+            wheel -> min(box * 0.18f, fit)
+            else -> box * 0.18f
+        }
+        val round = r * chord / (2 * sine)
+        val a0 = (if (n == 4) -0.75 else -0.5) * PI
+        val step = r * 1.3f
+        val at = List(n) { k ->
+            if (!wheel) Offset(mid - (n - 1) * step / 2 + k * step, mid)
+            else (a0 + k * 2 * PI / n).let { a -> Offset(mid + round * cos(a).toFloat(), mid + round * sin(a).toFloat()) }
+        }
+        fun disc(k: Int, cut: Boolean) {
+            if (cut) drawCircle(ground, r + gap, at[k])
+            drawCircle(shown[k], r, at[k])
+        }
+        for (k in 0 until n) disc(k, k > 0)
+        if (wheel) {
+            // The first disc's half that meets the last, drawn again over the last.
+            val ux = (at[0].x - mid) / round
+            val uy = (at[0].y - mid) / round
+            val side = sign(ux * (at[n - 1].y - mid) - uy * (at[n - 1].x - mid))
+            val px = -uy * side * box
+            val py = ux * side * box
+            val half = Path().apply {
+                moveTo(mid - ux * box, mid - uy * box)
+                lineTo(mid + ux * box, mid + uy * box)
+                lineTo(mid + ux * box + px, mid + uy * box + py)
+                lineTo(mid - ux * box + px, mid - uy * box + py)
+                close()
+            }
+            clipPath(half) { disc(0, true) }
+        }
+    }
+}
+
+/* Line icons the app draws for itself, in the same hand and on the same 24-unit grid as the site's. */
+private val OWN: Map<String, List<uk.mahiro.journal.gen.Stroke>> = mapOf(
+    // A lifebuoy: help that is thrown to someone.
+    "lifebuoy" to listOf(
+        uk.mahiro.journal.gen.Stroke("M12.1 3.65c4.7-.05 8.3 3.7 8.3 8.3.05 4.65-3.65 8.4-8.3 8.4-4.6.05-8.4-3.6-8.45-8.25C3.6 7.5 7.35 3.75 12.1 3.65Z"),
+        uk.mahiro.journal.gen.Stroke("M12.05 8.6c1.9.05 3.4 1.55 3.4 3.4.05 1.9-1.5 3.45-3.4 3.45-1.9.05-3.45-1.5-3.5-3.4 0-1.9 1.55-3.45 3.5-3.45Z"),
+        uk.mahiro.journal.gen.Stroke("M14.5 9.6c1.1-1.2 2.2-2.3 3.35-3.5"),
+        uk.mahiro.journal.gen.Stroke("M14.45 14.45c1.15 1.1 2.3 2.25 3.45 3.4"),
+        uk.mahiro.journal.gen.Stroke("M9.6 14.5c-1.15 1.15-2.25 2.3-3.4 3.4"),
+        uk.mahiro.journal.gen.Stroke("M9.55 9.6c-1.1-1.15-2.25-2.3-3.4-3.45"),
+    ),
+)
+
 /** One of the hand-drawn line icons, in the colour given. */
 @Composable
 fun Glyph(name: String, size: Dp = 24.dp, color: Color = LocalContentColor.current, modifier: Modifier = Modifier, stroke: Float = 1.75f) {
-    val strokes = GLYPHS[name] ?: return
+    val strokes = GLYPHS[name] ?: OWN[name] ?: return
     Canvas(modifier.size(size)) {
         scale(this.size.width / 24f, pivot = Offset.Zero) {
             for (s in strokes) {
@@ -175,8 +248,9 @@ private fun DrawScope.ink(d: Drawing, color: Color, strokePx: Float) {
 /** A substance's structure, drawn in one ink. `stroke` is the pen at this size: 1, 1.2 or 1.5 dp, as the site has it. */
 @Composable
 fun Molecule(id: String, size: Dp = 40.dp, modifier: Modifier = Modifier, color: Color = c.illustrationLine) {
+    // Another id in the same place takes its own drawing, not the last one's.
     val drawing by produceState(Catalogue.drawingIfLoaded(id), id) {
-        if (value == null) value = withContext(Dispatchers.IO) { Catalogue.drawing(id) }
+        value = Catalogue.drawingIfLoaded(id) ?: withContext(Dispatchers.IO) { Catalogue.drawing(id) }
     }
     val known = drawing != null || Catalogue.drawingKnown(id)
     val d = drawing

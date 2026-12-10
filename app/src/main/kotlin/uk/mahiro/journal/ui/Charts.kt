@@ -45,6 +45,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import uk.mahiro.journal.core.ChartDose
+import uk.mahiro.journal.core.Feeling
 import uk.mahiro.journal.core.Course
 import uk.mahiro.journal.core.Piece
 import uk.mahiro.journal.core.Wording
@@ -368,15 +369,16 @@ fun stageWord(ds: List<ChartDose>, at: Double): String {
 
 /** A session: each substance's doses added into one curve, over the hours of the night. */
 @Composable
-fun SessionChart(doses: List<ChartDose>, now: Long?, modifier: Modifier = Modifier, tall: Boolean = false) {
+fun SessionChart(doses: List<ChartDose>, now: Long?, modifier: Modifier = Modifier, tall: Boolean = false, marks: List<Feeling> = emptyList(), still: Boolean = false, touch: Boolean = true) {
     if (doses.isEmpty()) return
     val measurer = rememberTextMeasurer()
     val scrub = rememberScrub()
     val key = doses.joinToString { it.id + it.time }
     val groups = remember(key) { stacks(doses) }
     val landing = 900 + groups.size * 80
-    val clock = remember(key) { Animatable(0f) }
-    LaunchedEffect(key) { clock.animateTo((landing + 300).toFloat(), tween(landing + 300, easing = LinearEasing)) }
+    // Still, for a picture: drawn as it lands, at once.
+    val clock = remember(key) { Animatable(if (still) (landing + 300).toFloat() else 0f) }
+    if (!still) LaunchedEffect(key) { clock.animateTo((landing + 300).toFloat(), tween(landing + 300, easing = LinearEasing)) }
     val grid = c.chartGrid
     val axis = c.chartAxis
     val ink = m.onSurface
@@ -387,7 +389,8 @@ fun SessionChart(doses: List<ChartDose>, now: Long?, modifier: Modifier = Modifi
     val nowWord = tr("now")
     val heightDp = if (tall) 280 else 196
     val said = tr("The session over time; press and slide along it to read any moment")
-    Canvas(modifier.fillMaxWidth().height(heightDp.dp).semantics { contentDescription = said }.scrubbing(scrub)) {
+    // Without touch (the intro’s example) a finger on it is left to the page under it.
+    Canvas(modifier.fillMaxWidth().height(heightDp.dp).semantics { contentDescription = said }.then(if (touch) Modifier.scrubbing(scrub) else Modifier)) {
         val s = 1.dp.toPx()
         val w = size.width
         val h = heightDp * s
@@ -443,6 +446,16 @@ fun SessionChart(doses: List<ChartDose>, now: Long?, modifier: Modifier = Modifi
             drawCircle(Tok.curves[d.colorIndex % Tok.curves.size], 4 * s * p, at, style = Stroke(2 * s))
         }
 
+        // How it felt, where it was felt: a fine upright with its mark on Shulgin's scale above.
+        val felt = marks.filter { it.time >= night.start && it.time <= night.end }.map { it to x(it.time) }
+        val landed = ((elapsed - landing) / 220f).coerceIn(0f, 1f)
+        for ((f, fx) in felt) {
+            drawLine(muted.copy(alpha = 0.7f * landed), Offset(fx, top + 12 * s), Offset(fx, base), 1 * s, pathEffect = PathEffect.dashPathEffect(floatArrayOf(1 * s, 3 * s)))
+            val r = f.rating ?: continue
+            if (reading == null && now != null && abs(fx - x(now.toDouble())) <= 26 * s) continue
+            val l = measurer.measure(r, small.tabular.copy(color = muted))
+            textAt(l, (fx - l.size.width / 2f).coerceIn(0f, w - l.size.width), top - 2 * s - l.size.height, landed)
+        }
         if (reading == null && now != null && now > night.start && now < night.end) {
             val shown = ((elapsed - landing) / 220f).coerceIn(0f, 1f)
             val nx = x(now.toDouble())
@@ -470,6 +483,16 @@ fun SessionChart(doses: List<ChartDose>, now: Long?, modifier: Modifier = Modifi
                         withStyle(SpanStyle(color = muted)) { append(stageWord(ds, at)) }
                     },
                     small,
+                )
+            }
+            // What was felt nearest the cursor, when one is within a finger's width of it.
+            felt.filter { abs(it.second - cx) <= 14 * s }.minByOrNull { abs(it.second - cx) }?.first?.let { f ->
+                lines += measurer.measure(
+                    buildAnnotatedString {
+                        f.rating?.let { withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append("$it ") } }
+                        f.note?.let { append(it) }
+                    },
+                    small.copy(color = ink),
                 )
             }
             val bw = lines.maxOf { it.size.width } + 20 * s

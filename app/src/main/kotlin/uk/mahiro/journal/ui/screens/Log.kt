@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -51,15 +52,20 @@ import uk.mahiro.journal.core.Ingestion
 import uk.mahiro.journal.core.Journal
 import uk.mahiro.journal.core.SESSION_GAP
 import uk.mahiro.journal.core.Store
-import uk.mahiro.journal.core.bandOf
 import uk.mahiro.journal.core.clockOf
 import uk.mahiro.journal.core.convertAmount
 import uk.mahiro.journal.core.dayLabel
-import uk.mahiro.journal.core.doseModel
 import uk.mahiro.journal.core.doseText
 import uk.mahiro.journal.core.fmtAmount
 import uk.mahiro.journal.core.isPerKg
 import uk.mahiro.journal.core.logWarnings
+import uk.mahiro.journal.core.olderThanDay
+import uk.mahiro.journal.core.Features
+import uk.mahiro.journal.core.Person
+import uk.mahiro.journal.core.LastTime
+import uk.mahiro.journal.core.lastTime
+import uk.mahiro.journal.core.knownWhat
+import uk.mahiro.journal.core.searchKnownProducts
 import uk.mahiro.journal.core.nameOf
 import uk.mahiro.journal.core.newId
 import uk.mahiro.journal.core.num
@@ -74,8 +80,8 @@ import uk.mahiro.journal.core.tr
 import uk.mahiro.journal.core.unitText
 import uk.mahiro.journal.ui.Advice
 import uk.mahiro.journal.ui.Advisories
-import uk.mahiro.journal.ui.BAND_WORDS
 import uk.mahiro.journal.ui.Block
+import uk.mahiro.journal.ui.dayMonth
 import uk.mahiro.journal.ui.Btn
 import uk.mahiro.journal.ui.BtnKind
 import uk.mahiro.journal.ui.Chip
@@ -91,6 +97,7 @@ import uk.mahiro.journal.ui.SearchField
 import uk.mahiro.journal.ui.SectionTitle
 import uk.mahiro.journal.ui.Segment
 import uk.mahiro.journal.ui.SubstanceRow
+import uk.mahiro.journal.ui.AmountRail
 import uk.mahiro.journal.ui.T
 import uk.mahiro.journal.ui.Tab
 import uk.mahiro.journal.ui.Toggle
@@ -98,7 +105,6 @@ import uk.mahiro.journal.ui.Type
 import uk.mahiro.journal.ui.c
 import uk.mahiro.journal.ui.m
 import uk.mahiro.journal.ui.tabular
-import uk.mahiro.journal.ui.tierColor
 import java.util.Calendar
 import java.util.TimeZone
 import kotlin.math.abs
@@ -181,7 +187,6 @@ fun LogScreen(args: Screen.Log) {
     val doseOk = amount.isBlank() || dose != null
     val weight = Store.weightKg
     val inRowUnit = if (row != null && dose != null) convertAmount(dose, unit, row.unit, weight) else null
-    val band = if (row?.segments != null && inRowUnit != null) bandOf(doseModel(row, sugar = detail?.id == "glucose" || detail?.id == "sugar"), inRowUnit) else null
     val perKg = if (weight != null && dose != null && dose > 0 && MASS.matches(unit.substringBefore('/').trim()) && !isPerKg(unit)) {
         tr("{0} {1}/kg at {2}", fmtAmount(dose / weight), unitText(unit), "${num(weight)} ${tr("kg")}")
     } else null
@@ -193,7 +198,9 @@ fun LogScreen(args: Screen.Log) {
         if (before.isEmpty()) null else sessionsOf(before).first().takeIf { time - it.end <= SESSION_GAP }
     }
     val around = remember(all, time / 60_000, editing?.id) { recentTo(all, time, editing?.id) }
-    val others = detailsOf(((joins?.let { substancesOf(it) } ?: emptyList()) + around.map { it.substance }).distinct().filter { it in Catalogue.byId })
+    // And what reaches further back than a day: the medicines taken every day, and whatever may still be at work.
+    val older = remember(all, time / 3_600_000, editing?.id) { if (Features.on("lingering")) olderThanDay(all, time, editing?.id) else emptyList() }
+    val others = detailsOf(((joins?.let { substancesOf(it) } ?: emptyList()) + around.map { it.substance } + older + Person.medicines.map { it.first }).distinct().filter { it in Catalogue.byId })
     val joinsOver = joins != null && others != null && sessionOver(joins, others, time)
     val warnings = if (key.isEmpty() || loading) emptyList() else logWarnings(key, entry, detail, dose, unit, time, editing?.id, others ?: emptyMap())
     val ready = key.isNotEmpty() && !loading && doseOk && route.isNotEmpty()
@@ -252,6 +259,18 @@ fun LogScreen(args: Screen.Log) {
             val hits = if (q.isBlank()) emptyList() else search(Catalogue.index, q, 30).filter { it.entry.learn != true }.take(8)
             val rows = hits.size + if (q.isBlank()) 0 else 1
             item(key = "gap") { Box(Modifier.padding(top = 8.dp)) }
+            if (q.isBlank() && Features.on("products")) item(key = "product") {
+                Btn(tr("A product with several ingredients"), Modifier.animateItem(), BtnKind.Text) { nav.push(Screen.Product(join = args.join)) }
+            }
+            // A box the journal knows, opened in the product form.
+            if (Features.on("products")) {
+                val boxes = searchKnownProducts(q)
+                boxes.forEachIndexed { k, p ->
+                    item(key = "box-" + p.id) {
+                        Segment(k, boxes.size, Modifier.animateItem().padding(bottom = if (k == boxes.size - 1) 8.dp else 0.dp), onClick = { nav.push(Screen.Product("known:" + p.id, args.join)) }, supporting = { T(knownWhat(p), Type.sm) }) { T(p.name) }
+                    }
+                }
+            }
             if (q.isBlank()) {
                 // Before anything is typed: what was logged or looked at lately, one tap away.
                 val lately = (Journal.data.ingestions.sortedByDescending { it.time }.map { it.substance } + Store.recent + Store.savedIds).distinct().mapNotNull { Catalogue.byId[it] }.take(6)
@@ -285,6 +304,12 @@ fun LogScreen(args: Screen.Log) {
                 if (mild.isNotEmpty()) Advisories(mild.map { Advice(it.text, source = it.source?.name, url = it.source?.url) })
             }
         }
+        // What was written the last night this was taken, shown before it's taken again.
+        val last = if (editing == null && Features.on("lastTime")) lastTime(Journal.data, key, time) else null
+        if (last != null) item(key = "last-time") { LastTimeNote(last, Modifier.animateItem().padding(top = 12.dp)) { nav.push(Screen.Session(last.session.id)) } }
+        if (editing == null && key.isNotEmpty() && Features.on("limits") && Person.limit(key) == null) item(key = "set-limit") {
+            Btn(tr("Set a limit for {0}", entry?.let { nameOf(it) } ?: key), kind = BtnKind.Text, modifier = Modifier.animateItem()) { nav.push(Screen.History(key)) }
+        }
         item(key = "route") {
             Column {
                 SectionTitle(tr("Route"))
@@ -298,6 +323,7 @@ fun LogScreen(args: Screen.Log) {
             }
         }
         item(key = "amount") {
+            val focus = LocalFocusManager.current
             Column {
                 SectionTitle(tr("Amount"))
                 Block(index = 0, count = 2) {
@@ -306,14 +332,27 @@ fun LogScreen(args: Screen.Log) {
                         placeholder = tr("Optional"),
                         suffix = unit.takeIf { it.isNotEmpty() }?.let { unitText(it) },
                         keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        bare = true,
                     )
-                    // Where the amount falls on this route's scale, in the scale's own colour.
-                    val appear = Motion.effects<Float>()
-                    val leave = Motion.effectsFast<Float>()
-                    AnimatedContent(band, transitionSpec = { fadeIn(appear) togetherWith fadeOut(leave) }, label = "band") { b ->
-                        if (b != null) T(tr(BAND_WORDS.getValue(b).label), Type.smStrong, tierColor(palette, b), Modifier.padding(top = 8.dp))
+                    // Where the amount falls on this route's scale. The rail sets the amount as well as showing it.
+                    if (row?.segments != null) AmountRail(
+                        row, inRowUnit, Modifier.padding(top = 12.dp),
+                        sugar = detail?.id == "glucose" || detail?.id == "sugar",
+                    ) { picked ->
+                        // The rail writes the amount now, so the keyboard and the caret leave the field.
+                        focus.clearFocus()
+                        // In the unit already chosen where the two convert; otherwise in the scale's own.
+                        val mine = convertAmount(picked, row.unit, unit, weight)
+                        if (mine == null) unit = row.unit
+                        amount = java.math.BigDecimal(mine ?: picked).round(java.math.MathContext(4)).stripTrailingZeros().toPlainString()
                     }
                     perKg?.let { T(it, Type.caption.tabular, m.onSurfaceVariant, Modifier.padding(top = 4.dp)) }
+                    // A liquid made of it (Volumetric) is measured in mL in the product form.
+                    if (editing == null && Features.on("products")) {
+                        for (l in Person.products.filter { p -> p.per == "mL" && p.parts.any { it.substance == key } }) {
+                            Btn(tr("Measure it from {0}", l.name), Modifier.padding(top = 4.dp), BtnKind.Text) { nav.push(Screen.Product(l.id, args.join)) }
+                        }
+                    }
                     if (row != null && isPerKg(row.unit) && weight == null) {
                         Footnote(tr("Doses for this are per kilogram. With your body weight set in Settings, you can see how this amount compares."), Modifier.padding(top = 8.dp))
                     }
@@ -435,5 +474,20 @@ fun LogScreen(args: Screen.Log) {
             },
             dismissButton = { Btn(tr("Cancel"), kind = BtnKind.Text) { asking = false } },
         )
+    }
+}
+
+/** In the dose form, once the substance is chosen: what was written the
+ *  last night it was taken. The moment a note is of use is the next time. */
+@Composable
+private fun LastTimeNote(last: LastTime, modifier: Modifier = Modifier, onOpen: () -> Unit) {
+    val amounts = last.doses.filter { it.dose != null }
+    val units = amounts.map { it.unit }.toSet()
+    val total = if (units.size == 1) "${fmtAmount(amounts.sumOf { it.dose!! })} ${unitText(units.first())}" else null
+    Block(modifier) {
+        T(listOfNotNull(tr("Last time, {0}", dayMonth(last.session.start)), total, last.rating).joinToString(tr(", ")), Type.caption, m.onSurfaceVariant)
+        last.note?.let { T(it, Type.sm, modifier = Modifier.padding(top = 6.dp)) }
+        for (n in last.doseNotes) T(n, Type.sm, modifier = Modifier.padding(top = 6.dp))
+        Btn(tr("Open session"), Modifier.padding(top = 4.dp), BtnKind.Text, onClick = onOpen)
     }
 }

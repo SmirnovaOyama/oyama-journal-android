@@ -235,6 +235,20 @@ fun phraseList(xs: List<String>, last: String = "and"): String {
 
 /** Lines only this app has, which the site's lists don't carry: 正體, then 简体. */
 private val EXTRA: Map<String, Pair<String, String>> = mapOf(
+    "Anyone with this link can see this session’s doses until then, so it’s meant only for the person watching. They’ll see updates while this app is open on your phone." to
+        ("在那之前，任何拿到連結的人都能看到此次日誌的用藥，所以它只適合給看顧您的人。本應用在您的手機上開著時，對方才會看到更新。" to "在那之前，任何拿到链接的人都能看到此次日志的用药，所以它只适合给看顾您的人。本应用在您的手机上开着时，对方才会看到更新。"),
+    "{0} d" to ("{0} 天" to "{0} 天"),
+    "1 y" to ("1 年" to "1 年"),
+    "This file isn’t a journal exported from here or from PsychonautWiki Journal." to ("此檔案不是從這裡或 PsychonautWiki Journal 匯出的日誌。" to "此文件不是从这里或 PsychonautWiki Journal 导出的日志。"),
+    // The lock, said of an app rather than a site with an account.
+    "With the lock on, your journal, saved list, medicines, limits and products are encrypted on this device and can’t be read until the code is entered." to
+        ("開啟鎖定後，日誌、收藏、藥物、上限和產品都會在此裝置上加密，輸入解鎖碼之前都無法讀取。" to "开启锁定后，日志、收藏、药物、上限和产品都会在此装置上加密，输入解锁码之前都无法读取。"),
+    "On: you’ll be asked for the code when you open the app." to ("已開啟：開啟 App 時會要求輸入解鎖碼。" to "已开启：开启 App 时会要求输入解锁码。"),
+    "Only when the app is opened" to ("只在開啟 App 時" to "只在开启 App 时"),
+    "The code can’t be reset. If you forget it, the data on this device is lost." to ("解鎖碼無法重設。忘記的話，此裝置上的資料就找不回來。" to "解锁码无法重设。忘记的话，此装置上的资料就找不回来。"),
+    "A short code stops someone who picks up your phone, not someone with time and tools; a longer one is harder to guess." to
+        ("短的解鎖碼能擋住隨手拿起手機的人，擋不住有時間和工具的人；越長越難猜。" to "短的解锁码能挡住随手拿起手机的人，挡不住有时间和工具的人；越长越难猜。"),
+    "Clears your journal, saved list, medicines, limits, products and lock at once." to ("一次清除日誌、收藏、藥物、上限、產品和鎖定。" to "一次清除日志、收藏、药物、上限、产品和锁定。"),
     "Stored only on this device. Export it to keep a copy." to ("只存在這部裝置上。匯出可留一份副本。" to "只存在这部设备上。导出可留一份副本。"),
     "Everything stays on this device and is never sent anywhere." to ("一切都留在這部裝置上，不會傳到任何地方。" to "一切都留在这部设备上，不会传到任何地方。"),
     "Journal exported." to ("日誌已匯出。" to "日志已导出。"),
@@ -248,4 +262,15 @@ private val EXTRA: Map<String, Pair<String, String>> = mapOf(
         ("日誌是您自己的紀錄，只保存在這台裝置上；記錄的內容由您自行負責。" to "日志是您自己的记录，只保存在这台设备上；记录的内容由您自行负责。"),
     "This file isn’t a journal exported from Oyama Journal." to ("此檔案不是從 Oyama Journal 匯出的日誌。" to "此文件不是从 Oyama Journal 导出的日志。"),
     "kg" to ("公斤" to "公斤"),
+    // Moving here from the website, now that there is no account in the app.
+    "Migrate from Oyama Journal Web" to ("從 Oyama Journal 網頁版遷移" to "从 Oyama Journal 网页版迁移"),
+    "On https://journal.mahiro.uk in the browser that holds your journal, Settings has “Export the journal”." to
+        ("在保存著日誌的瀏覽器裡，https://journal.mahiro.uk 的「設定」中有「匯出日誌」。" to "在保存着日志的浏览器里，https://journal.mahiro.uk 的“设置”中有“导出日志”。"),
+    "It saves one file, oyama-journal.json, with your doses, weighings, HRT records, medicines, limits and products." to
+        ("它會存下一個檔案 oyama-journal.json，裡面有用藥紀錄、體重、HRT 紀錄、藥物、上限和產品。" to "它会保存一个文件 oyama-journal.json，里面有用药记录、体重、HRT 记录、药物、上限和产品。"),
+    "Chosen here, the file is added to what this app already has. Nothing is replaced, and a dose already here isn’t added twice." to
+        ("在這裡選取後，檔案的內容會加進此 App 已有的紀錄。不會取代任何東西，已有的用藥也不會重複加入。" to "在这里选择后，文件的内容会加进此 App 已有的记录。不会替换任何东西，已有的用药也不会重复加入。"),
+    "Choose the file" to ("選取檔案" to "选择文件"),
+    "Saved substances and settings aren’t in the file; they stay on the web." to ("收藏和設定不在檔案裡，仍留在網頁版。" to "收藏和设置不在文件里，仍留在网页版。"),
+    "Export it any time" to ("隨時可以匯出" to "随时可以导出"),
 )

@@ -10,6 +10,7 @@
 //   src/components/CareNote.tsx     → gen/Care.kt      (the kind note, and who to call)
 //   src/lib/zh-*.ts                 → assets/words/*.json
 //   public/app-icon-512-maskable.png → res/drawable-nodpi (the launcher's picture)
+//   public/essay-*.jpg              → res/drawable-nodpi (the essay's two pictures)
 //   public/data                     → assets/data, and every structure drawn
 //                                     by src/lib/molsvg.ts → assets/mol
 //
@@ -312,6 +313,8 @@ async function catalogue() {
     fs.mkdirSync(to, { recursive: true });
     for (const f of ['index.json', 'combos.json']) fs.copyFileSync(path.join(from, f), path.join(to, f));
     fs.cpSync(path.join(from, 'substances'), path.join(to, 'substances'), { recursive: true });
+    // Each compound's shape in space (scripts/shapes.py), for the structure page.
+    fs.cpSync(path.join(from, 'shapes'), path.join(assets, 'shapes'), { recursive: true });
 
     // Each structure as lib/molsvg.ts draws it, kept as what's left to do:
     // lines, filled wedges and letters, in a frame fitted as Molecule.tsx fits it.
@@ -371,6 +374,7 @@ fs.writeFileSync(path.join(ktDir, 'Care.kt'), care());
 // inside the launcher's mask.
 fs.mkdirSync(path.join(out, 'res/drawable-nodpi'), { recursive: true });
 fs.copyFileSync(path.join(root, 'public/app-icon-512-maskable.png'), path.join(out, 'res/drawable-nodpi/ic_launcher_art.png'));
+for (const p of ['rain', 'autumn']) fs.copyFileSync(path.join(root, `public/essay-${p}.jpg`), path.join(out, `res/drawable-nodpi/essay_${p}.jpg`));
 await words();
 await catalogue();
 console.log(`${root} → ${path.relative(here, out)}`);

@@ -77,12 +77,18 @@ their live chart, the dose form with its warnings, ratings and notes), saved,
 settings (language, appearance, body weight, export and import) and the
 emergency page.
 
+## Moving from the website
+
+There is no account in the app. A journal kept at journal.mahiro.uk comes
+over as the file that site exports (Settings, Migrate from Oyama Journal
+Web): doses, weighings, HRT records, medicines, limits and products.
+
 ## What is not, yet
 
-Accounts and sync, sharing and watching over, the lock, products, volumetric
-dosing, tolerance, limits, daily medicines, the weight log, the HRT tracker,
-stats, the 3D viewer, picture export, importing another app's journal, the
-essays, and the emergency page's tools (metronome, location, read aloud).
+- The site's account and its sync between devices.
+- Sharing a session with someone watching, and watching someone else's.
+- The HRT tracker's calibration to blood tests, its plan and its supplies.
+
 The journal reads and writes the same export file as the site.
 
 ## Material 3 version

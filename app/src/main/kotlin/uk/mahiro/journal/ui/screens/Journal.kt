@@ -2,6 +2,11 @@
 
 package uk.mahiro.journal.ui.screens
 
+import androidx.compose.foundation.clickable
+import uk.mahiro.journal.ui.WhenRow
+import uk.mahiro.journal.core.newId
+import uk.mahiro.journal.core.Features
+import uk.mahiro.journal.core.Feeling
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +26,9 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -58,6 +66,7 @@ import uk.mahiro.journal.core.since
 import uk.mahiro.journal.core.stackEnd
 import uk.mahiro.journal.core.stacks
 import uk.mahiro.journal.core.substancesOf
+import uk.mahiro.journal.core.trSense
 import uk.mahiro.journal.core.tr
 import uk.mahiro.journal.gen.Tok
 import uk.mahiro.journal.ui.Block
@@ -67,6 +76,7 @@ import uk.mahiro.journal.ui.Chip
 import uk.mahiro.journal.ui.Field
 import uk.mahiro.journal.ui.Footnote
 import uk.mahiro.journal.ui.Glyph
+import uk.mahiro.journal.ui.SessionMark
 import uk.mahiro.journal.ui.KeySquare
 import uk.mahiro.journal.ui.LocalNav
 import uk.mahiro.journal.ui.Molecule
@@ -137,21 +147,83 @@ fun JournalScreen() {
     val state = rememberLazyListState()
     val atTop by remember { derivedStateOf { state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset < 40 } }
     val palette = c
+    var tab by rememberSaveable { mutableStateOf("log") }
+    var weighing by remember { mutableStateOf(false) }
+    var hrtAdding by remember { mutableStateOf(false) }
+    val tabs = listOf("log" to trSense("Log", "tab"), "stats" to tr("Stats"), "tolerance" to tr("Tolerance"), "weight" to tr("Weight")) +
+        (if (Features.on("hrt")) listOf("hrt" to tr("HRT")) else emptyList())
+    if (tabs.none { it.first == tab }) tab = "log"
 
     Page(
         title = tr("Journal"),
-        subtitle = if (sessions.isEmpty()) null else "${if (sessions.size == 1) tr("1 session") else tr("{0} sessions", sessions.size)} · ${tr("Only on this device")}",
+        arrive = tab,
+        subtitle = if (sessions.isEmpty()) null else if (sessions.size == 1) tr("1 session") else tr("{0} sessions", sessions.size),
         state = state,
-        fab = {
-            ExtendedFloatingActionButton(
-                text = { T(tr("Log a dose"), Type.label) },
-                icon = { Glyph("plus", 24.dp, stroke = 2f) },
-                onClick = { nav.push(Screen.Log()) },
-                expanded = atTop,
-                elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation(),
-            )
+        pinned = {
+            val row: @Composable () -> Unit = {
+                tabs.forEach { (id, label) ->
+                    Tab(
+                        selected = id == tab,
+                        onClick = { tab = id },
+                        text = { T(label, Type.label, maxLines = 1) },
+                        selectedContentColor = m.primary,
+                        unselectedContentColor = m.onSurfaceVariant,
+                    )
+                }
+            }
+            // Four fit across; a fifth, HRT, and they scroll rather than cut a word short.
+            if (tabs.size <= 4) PrimaryTabRow(selectedTabIndex = tabs.indexOfFirst { it.first == tab }, containerColor = m.surfaceContainer, divider = {}, tabs = row)
+            else PrimaryScrollableTabRow(selectedTabIndex = tabs.indexOfFirst { it.first == tab }, containerColor = m.surfaceContainer, divider = {}, edgePadding = 8.dp, tabs = row)
+        },
+        fab = when (tab) {
+            "log" -> ({
+                ExtendedFloatingActionButton(
+                    text = { T(tr("Log a dose"), Type.label) },
+                    icon = { Glyph("plus", 24.dp, stroke = 2f) },
+                    onClick = { nav.push(Screen.Log()) },
+                    expanded = atTop,
+                    elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation(),
+                )
+            })
+            "weight" -> ({
+                ExtendedFloatingActionButton(
+                    text = { T(tr("Log weight"), Type.label) },
+                    icon = { Glyph("plus", 24.dp, stroke = 2f) },
+                    onClick = { weighing = true },
+                    expanded = atTop,
+                    elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation(),
+                )
+            })
+            "hrt" -> ({
+                ExtendedFloatingActionButton(
+                    text = { T(tr("Log a dose"), Type.label) },
+                    icon = { Glyph("plus", 24.dp, stroke = 2f) },
+                    onClick = { hrtAdding = true },
+                    expanded = atTop,
+                    elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation(),
+                )
+            })
+            else -> null
         },
     ) {
+        when (tab) {
+            "stats" -> {
+                item(key = "panel-stats") { StatsPanel(now, Modifier.animateItem()) }
+                return@Page
+            }
+            "tolerance" -> {
+                item(key = "panel-tolerance") { TolerancePanel(now, Modifier.animateItem()) }
+                return@Page
+            }
+            "weight" -> {
+                item(key = "panel-weight") { WeightPanel(weighing, { weighing = it }, Modifier.animateItem()) }
+                return@Page
+            }
+            "hrt" -> {
+                item(key = "panel-hrt") { HrtPanel(hrtAdding, { hrtAdding = it }, Modifier.animateItem()) }
+                return@Page
+            }
+        }
         if (sessions.isEmpty()) item(key = "empty") {
             Empty("notebook", tr("No doses logged yet"), tr("Log what you take and when. You’ll be warned if you redose too soon or take things that don’t mix."))
         }
@@ -177,10 +249,14 @@ fun JournalScreen() {
             item(key = "live-help") {
                 Column(Modifier.animateItem().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     val rows = if (known.isEmpty()) 1 else 2
-                    if (known.isNotEmpty()) Segment(0, rows, onClick = { nav.show(Screen.Mix(known)) }, trailing = { Chevron() }) {
+                    if (known.isNotEmpty()) Segment(0, rows, onClick = { nav.show(Screen.Mix(known)) }, leading = {
+                        // One thing laid over another: the session's own colours, or its one colour and something not yet named.
+                        val hues = substancesOf(live).map { Journal.color(it) }.distinct()
+                        SessionMark(if (hues.size > 1) hues else hues + m.outline, 28.dp)
+                    }, trailing = { Chevron() }) {
                         T(tr("See the risks of mixing with {0}", sessionName(live)))
                     }
-                    Segment(rows - 1, rows, onClick = { nav.push(Screen.Emergency) }, trailing = { Chevron() }) {
+                    Segment(rows - 1, rows, onClick = { nav.push(Screen.Emergency) }, leading = { Glyph("lifebuoy", 28.dp, m.primary, stroke = 1.6f) }, trailing = { Chevron() }) {
                         T(tr("If something goes wrong: what to do until help arrives"))
                     }
                 }
@@ -258,6 +334,7 @@ fun SessionScreen(id: String) {
         subtitle = sessionName(s),
         back = true,
         actions = {
+            if (details != null && Features.on("picture")) SavePicture(s, details)
             FilledTonalIconToggleButton(checked = meta.favorite == true, onCheckedChange = { on -> Journal.setMeta(s.id) { it.copy(favorite = on) } }, shapes = IconButtonDefaults.toggleableShapes()) {
                 Glyph("heart", 22.dp, stroke = if (meta.favorite == true) 2.5f else 1.75f)
             }
@@ -268,7 +345,7 @@ fun SessionScreen(id: String) {
             val doses = chartDoses(s, details)
             item(key = "chart") {
                 Block {
-                    SessionChart(doses, if (over) null else now, tall = true)
+                    SessionChart(doses, if (over) null else now, tall = true, marks = feelsOf(s))
                     if (!over) WhereEach(doses, now, Modifier.padding(top = 12.dp))
                     Footnote(tr("Curve height shows strength relative to the peak. Times are estimates based on typical durations and may differ for you."), Modifier.padding(top = 12.dp))
                 }
@@ -303,6 +380,8 @@ fun SessionScreen(id: String) {
                 trailing = { T(clockOf(i.t), Type.caption.tabular, m.onSurfaceVariant) },
             ) { T(nameOf(i)) }
         }
+        if (Features.on("feelings")) item(key = "feelings") { Feelings(s, live = !over) }
+        // The session going on, shared with someone trusted.
         item(key = "rating") {
             Column {
                 SectionTitle(tr("How was it"))
@@ -338,5 +417,66 @@ fun SessionScreen(id: String) {
             },
             dismissButton = { Btn(tr("Cancel"), kind = BtnKind.Text) { asking = false } },
         )
+    }
+}
+
+/** A session's feelings, oldest first: from its start until the next session began. */
+fun feelsOf(s: Session): List<Feeling> {
+    val sessions = sessionsOf(Journal.data.ingestions)
+    val k = sessions.indexOfFirst { it.id == s.id }
+    val until = if (k > 0) sessions[k - 1].start.toDouble() else Double.MAX_VALUE
+    return Journal.data.feels.filter { it.time >= s.start && it.time < until }.sortedBy { it.time }
+}
+
+/* How it felt along the way (components/Feelings.tsx): a mark on Shulgin's
+   scale, a few words, or both, written at the moment and drawn on the
+   session's chart where it was felt. While the session is going, it's there
+   to be touched; once it's over, a feeling is added afterwards, with its time. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Feelings(s: Session, live: Boolean) {
+    val mine = feelsOf(s)
+    var open by remember(s.id) { mutableStateOf(false) }
+    var rating by remember(s.id) { mutableStateOf<String?>(null) }
+    var note by remember(s.id) { mutableStateOf("") }
+    var time by remember(s.id) { mutableStateOf(s.end) }
+    var picked by remember(s.id) { mutableStateOf<String?>(null) }
+    val ready = rating != null || note.isNotBlank()
+    fun save() {
+        if (!ready) return
+        Journal.saveFeeling(Feeling(newId(), (if (live) System.currentTimeMillis() else time).toDouble(), rating, note.trim().ifEmpty { null }))
+        rating = null
+        note = ""
+        open = false
+    }
+    val writing = live || open
+    Column {
+        SectionTitle(tr("Along the way"))
+        if (writing || mine.isNotEmpty()) Block {
+            if (writing) {
+                T(tr("Shulgin rating"), Type.caption, m.onSurfaceVariant)
+                FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (r in RATINGS) Chip(r, on = rating == r) { rating = if (rating == r) null else r }
+                }
+                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Bottom) {
+                    Field(note, { note = it }, tr("A few words"), Modifier.weight(1f), onDone = { save() }, bare = true)
+                    Btn(tr("Note it"), Modifier.padding(start = 12.dp), BtnKind.Text, enabled = ready) { save() }
+                }
+                if (!live) WhenRow(time, { time = it }, Modifier.padding(top = 8.dp))
+            }
+            mine.forEachIndexed { k, f ->
+                Row(
+                    Modifier.fillMaxWidth().padding(top = if (k == 0 && !writing) 0.dp else 8.dp).clickable { picked = if (picked == f.id) null else f.id }.padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    T(clockOf(f.time.toLong()), Type.caption.tabular, m.onSurfaceVariant, Modifier.width(44.dp))
+                    T(f.rating ?: "", Type.smStrong.tabular, m.primary, Modifier.width(40.dp))
+                    T(f.note ?: "", Type.sm, modifier = Modifier.weight(1f))
+                    if (picked == f.id) Btn(tr("Delete"), kind = BtnKind.Text) { Journal.removeFeeling(f.id) }
+                }
+            }
+        }
+        if (!writing) Btn(tr("Add feeling"), kind = BtnKind.Text, icon = "plus") { open = true }
     }
 }
