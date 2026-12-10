@@ -442,6 +442,11 @@ fun SessionChart(doses: List<ChartDose>, now: Long?, modifier: Modifier = Modifi
             val p = Tok.easeOut.transform(((elapsed - k * 80) / 220f).coerceIn(0f, 1f))
             if (p <= 0f) return@forEachIndexed
             val at = Offset(x(d.time.toDouble()), y(0.0))
+            // Taken over a while: the baseline is inked from when it began to when it was finished.
+            d.until?.let { until ->
+                val to = at.x + (x(until.toDouble()) - at.x) * p
+                drawLine(Tok.curves[d.colorIndex % Tok.curves.size], at, Offset(to, at.y), 3 * s, cap = StrokeCap.Round)
+            }
             drawCircle(ground, 4 * s * p, at)
             drawCircle(Tok.curves[d.colorIndex % Tok.curves.size], 4 * s * p, at, style = Stroke(2 * s))
         }

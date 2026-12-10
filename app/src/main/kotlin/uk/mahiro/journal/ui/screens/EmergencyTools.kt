@@ -125,11 +125,12 @@ private fun CrewBody(doses: List<Ingestion>, now: Long, big: Boolean) {
                         T(local, body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold))
                         if (latin != null) T(" ($latin)", body, m.onSurfaceVariant)
                     }
-                    T("${doseText(i.dose, i.unit, i.estimate)}, ${roaName(i.route)}", small.tabular)
+                    // Whose it was, where it wasn't the reader's own: the one in danger may be either.
+                    T(listOfNotNull(i.who, uk.mahiro.journal.core.amountText(i), roaName(i.route), i.end?.let { uk.mahiro.journal.core.clockSpan(i) }).joinToString(", "), small.tabular)
                 }
             }
         }
-        val apap = if (doses.any { it.substance == PARACETAMOL }) paracetamolMg(Journal.data.ingestions, now, null) else 0.0
+        val apap = if (doses.any { it.substance == PARACETAMOL }) paracetamolMg(Journal.data.ingestions.filter { it.who == null }, now, null) else 0.0
         if (apap > 0) T(tr("Paracetamol in 24 hours: {0}", gramsText(apap)), body)
         if (meds.isNotEmpty()) {
             T(tr("Takes every day:"), body, m.onSurfaceVariant)

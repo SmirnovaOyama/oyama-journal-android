@@ -79,6 +79,8 @@ import uk.mahiro.journal.core.roaName
 import uk.mahiro.journal.core.runOf
 import uk.mahiro.journal.core.seriesOf
 import uk.mahiro.journal.core.sessionsOf
+import uk.mahiro.journal.core.own
+import uk.mahiro.journal.core.ownSessions
 import uk.mahiro.journal.core.since
 import uk.mahiro.journal.core.stage
 import uk.mahiro.journal.core.substancesOf
@@ -214,10 +216,11 @@ private class Tally(val name: String) {
 fun StatsPanel(now: Long, modifier: Modifier = Modifier) {
     val nav = LocalNav.current
     var range by rememberSaveable { mutableStateOf("365") }
-    val all = Journal.data.ingestions
+    // The reader's own: what someone else took is no part of their figures.
+    val all = Journal.data.ingestions.own()
     val days = when (range) { "30" -> 30; "365" -> 365; else -> 0 }
     val from = if (days > 0) now - days * DAY else 0L
-    val sessions = remember(all, from, now) { sessionsOf(all).filter { it.start >= from && it.start <= now + DAY } }
+    val sessions = remember(all, from, now) { ownSessions(all).filter { it.start >= from && it.start <= now + DAY } }
     val rows = remember(sessions, all, from) {
         val t = LinkedHashMap<String, Tally>()
         for (s in sessions) for (x in substancesOf(s)) t.getOrPut(x) { Tally(substanceName(x)) }.sessions++
@@ -315,7 +318,7 @@ fun HistoryScreen(id: String) {
     val all = Journal.data.ingestions
     val doses = remember(all, id) { historyOf(all, id) }
     val name = substanceName(id)
-    val sessions = remember(all, id) { sessionsOf(all).filter { s -> s.ingestions.any { it.substance == id } } }
+    val sessions = remember(all, id) { ownSessions(all).filter { s -> s.ingestions.any { it.substance == id } } }
     val color = Journal.color(id)
     val measured = doses.filter { it.dose != null }
     val units = measured.map { it.unit }.toSet()
@@ -444,7 +447,7 @@ private fun zoneOf(z: List<Zone>, pct: Double) = z.lastOrNull { pct >= it.from }
 
 @Composable
 fun TolerancePanel(now: Long, modifier: Modifier = Modifier) {
-    val all = Journal.data.ingestions
+    val all = Journal.data.ingestions.own()
     val doses = remember(all, now) { all.filter { it.t <= now && it.t >= now - 200 * DAY } }
     val ids = remember(doses) { doses.map { it.substance }.distinct().filter { it in Catalogue.byId } }
     val details = detailsOf(ids)

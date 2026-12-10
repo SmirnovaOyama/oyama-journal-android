@@ -20,8 +20,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -494,7 +492,9 @@ fun Cite(items: List<Pair<String, String?>>, modifier: Modifier = Modifier) {
     val shown = items.filter { it.first.isNotEmpty() }
     if (shown.isEmpty()) return
     val context = LocalContext.current
-    FlowRow(modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    // A chip that leads somewhere is given a finger's height to be pressed in, taller than the word beside it:
+    // each row is centred on its middle, so "Source" and the names it introduces stand on one line.
+    FlowRow(modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         T(tr("Source"), Type.caption, m.onSurfaceVariant, Modifier.padding(vertical = 4.dp))
         for ((name, url) in shown) {
             if (url != null) {

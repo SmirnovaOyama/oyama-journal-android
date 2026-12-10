@@ -45,6 +45,12 @@ class Course(
     val afterEffects: Span? = null,
 )
 
+/** The same course, begun so many minutes later: what a full stomach does to something swallowed. */
+fun Course.later(by: Double): Course = if (by <= 0) this else Course(
+    firstEffects + by, peakStart + by, peakEnd + by, over + by, afterEnd?.let { it + by }, total, guessed, fromHalfLife,
+    onset, comeup, peak, offset, afterEffects,
+)
+
 fun courseOf(row: DurationRow?): Course? {
     if (row == null) return null
     if (!row.halfLife.isNullOrEmpty()) return halfLifeCourse(row)
@@ -237,13 +243,17 @@ class ChartDose(
     val colorIndex: Int,
     val category: String?,
     val wording: Wording,
-)
+    /** When the last of it was taken, for a dose taken over a while. */
+    val until: Long? = null,
+) {
+    val last: Long get() = until ?: time
+}
 
 class Night(val first: Long, val start: Long, val end: Long)
 
 fun nightSpan(doses: List<ChartDose>, now: Long?): Night {
     val first = doses.minOf { it.time }
-    val ends = doses.map { it.time + ((it.course?.over ?: 60.0) * MINUTE).toLong() }
+    val ends = doses.map { it.last + ((it.course?.over ?: 60.0) * MINUTE).toLong() }
     var start = first - 15 * MINUTE
     var end = max(ends.max(), first + 2 * 3_600_000L)
     end += ((end - start) * 0.06).toLong()
@@ -277,22 +287,31 @@ fun stacks(doses: List<ChartDose>): List<List<ChartDose>> {
     return by.values.toList()
 }
 
+/** How many moments a dose taken over a while is read as: so many small doses, evenly apart. */
+private const val SIPS = 12
+
 fun levelAt(d: ChartDose, t: Double): Double {
     val c = d.course ?: return 0.0
-    if (t <= d.time || t >= d.time + c.over * MINUTE) return 0.0
+    if (t <= d.time || t >= d.last + c.over * MINUTE) return 0.0
     // In the dose's own minutes, so floats keep their precision.
     val pieces = curvePieces(d, { ((it - d.time) / MINUTE).toFloat() }, { it.toFloat() })
-    return max(0.0, (yOnPieces(pieces, ((t - d.time) / MINUTE).toFloat()) ?: 0f).toDouble())
+    fun from(start: Double) = max(0.0, (yOnPieces(pieces, ((t - start) / MINUTE).toFloat()) ?: 0f).toDouble())
+    val until = d.until?.takeIf { it > d.time } ?: return from(d.time.toDouble())
+    // Taken over a while: the same amount in small parts from its start to its end, so it comes up
+    // slower, peaks lower and lasts longer than if it had all been taken at once.
+    return (0 until SIPS).sumOf { k -> from(d.time + (until - d.time) * (k + 0.5) / SIPS) } / SIPS
 }
 
 private fun stackSpan(ds: List<ChartDose>): Pair<Double, Double> {
     val timed = ds.filter { it.course != null }
-    return timed.minOf { it.time }.toDouble() to timed.maxOf { it.time + it.course!!.over * MINUTE }
+    return timed.minOf { it.time }.toDouble() to timed.maxOf { it.last + it.course!!.over * MINUTE }
 }
 
 fun stackPieces(ds: List<ChartDose>, x: (Double) -> Float, y: (Double) -> Float): List<Piece> {
     val timed = ds.filter { it.course != null }
-    if (timed.size == 1) return curvePieces(timed[0], x, y)
+    // Something with no timing known (a substance of the reader's own) has a mark on the baseline and no curve.
+    if (timed.isEmpty()) return emptyList()
+    if (timed.size == 1 && timed[0].until == null) return curvePieces(timed[0], x, y)
     val (a, b) = stackSpan(timed)
     val n = 240
     val pts = (0..n).map { k ->
@@ -320,7 +339,8 @@ fun stackEnd(ds: List<ChartDose>): Double? = if (ds.any { it.course != null }) s
 
 fun stackStage(ds: List<ChartDose>, at: Double): String {
     val stages = ds.filter { it.course != null && at >= it.time }.map {
-        val m = (at - it.time) / MINUTE
+        // A dose taken over a while is read from its middle.
+        val m = (at - (it.time + it.last) / 2.0) / MINUTE
         val c = it.course!!
         if (m < c.firstEffects) "starting" else if (m < c.peakStart) "coming up" else if (m < c.peakEnd) "peak" else if (m < c.over) "wearing off" else "over"
     }

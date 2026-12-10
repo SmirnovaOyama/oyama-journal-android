@@ -335,6 +335,8 @@ fun SubstanceScreen(id: String) {
             item(key = "duration") { Duration(time, wording, "${detail.id}-$roa") }
             mixing(detail, mix, onOpen = { other -> nav.show(Screen.Mix(listOf(detail.id, other))) })
         }
+        // What to keep in mind with it, whatever its doses: the guides that bear on its kind and on the route chosen.
+        if (!reference && !learn) item(key = "safer-use") { GuideLinks(detail.category, roa == "Insufflated") }
         more(detail, entry)
     }
 }
@@ -824,13 +826,23 @@ private fun QuotedFrom(q: Quoted) {
 private fun WithMedicines(id: String) {
     val me = Catalogue.byId[id] ?: return
     val meds = Person.medicines.mapNotNull { Catalogue.byId[it.first] }.filter { it.id != id }
-    if (meds.isEmpty()) return
-    val details = detailsOf((meds.map { it.id } + id).distinct()) ?: return
-    val pairs = meds.map { checkPair(me, it, details[id], details[it.id], Catalogue.matrix) }.filter { rank(it.verdict) >= rank("Caution") }.sortedByDescending { rank(it.verdict) }
+    // And what's taken without being logged, said the same way but for how it's known.
+    val habits = uk.mahiro.journal.core.habitEntries().filter { h -> h.id != id && meds.none { it.id == h.id } }
+    if (meds.isEmpty() && habits.isEmpty()) return
+    val details = detailsOf(((meds + habits).map { it.id }.filter { it in Catalogue.byId } + id).distinct()) ?: return
+    val unlogged = habits.map { it.id }.toSet()
+    val pairs = (meds + habits).map { checkPair(me, it, details[id], details[it.id], Catalogue.matrix) }.filter { rank(it.verdict) >= rank("Caution") }.sortedByDescending { rank(it.verdict) }
     if (pairs.isEmpty()) return
     val danger = pairs.any { VERDICT.getValue(it.verdict).tone == "danger" }
     Advisories(
-        pairs.map { p -> val v = VERDICT.getValue(p.verdict); Advice(tr("{0} with {1}, which you take every day. {2}", tr(v.label), nameOf(p.b), tr(v.meaning))) },
+        // A medicine gets a line of its own; what's taken without logging is one line for each verdict, as in the dose form.
+        pairs.filter { it.b.id !in unlogged }.map { p ->
+            val v = VERDICT.getValue(p.verdict)
+            Advice(tr("{0} with {1}, which you take every day. {2}", tr(v.label), nameOf(p.b), tr(v.meaning)))
+        } + pairs.filter { it.b.id in unlogged }.groupBy { it.verdict }.map { (verdict, ps) ->
+            val v = VERDICT.getValue(verdict)
+            Advice(tr("{0} with {1}, which you take without logging. {2}", tr(v.label), uk.mahiro.journal.core.phraseList(ps.map { nameOf(it.b) }), tr(v.meaning)))
+        },
         Modifier.padding(top = 8.dp),
         tone = if (danger) c.danger else c.warning,
     )

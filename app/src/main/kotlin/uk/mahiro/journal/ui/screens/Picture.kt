@@ -60,6 +60,8 @@ import uk.mahiro.journal.core.Session
 import uk.mahiro.journal.core.SessionMeta
 import uk.mahiro.journal.core.VERDICT
 import uk.mahiro.journal.core.chartDoses
+import uk.mahiro.journal.core.peopleOf
+import uk.mahiro.journal.core.takenBy
 import uk.mahiro.journal.core.clockOf
 import uk.mahiro.journal.core.dayLabel
 import uk.mahiro.journal.core.doseText
@@ -98,10 +100,11 @@ private val UNMIXED = setOf("Dangerous", "Unsafe", "Caution")
 @Composable
 private fun NightPicture(s: Session, details: Map<String, Detail?>, modifier: Modifier = Modifier) {
     val meta = Journal.data.meta[s.id] ?: SessionMeta()
-    val ids = substancesOf(s)
+    val who = peopleOf(s).first()
+    val ids = s.ingestions.takenBy(who).map { it.substance }.distinct()
     val known = ids.mapNotNull { Catalogue.byId[it] }
     val day = Date(s.start)
-    val taken = s.ingestions.sortedBy { it.time }
+    val taken = s.ingestions.takenBy(who).sortedBy { it.time }
     CompositionLocalProvider(LocalContentColor provides m.onSurface) {
     Column(modifier.background(m.surfaceContainer).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -112,7 +115,7 @@ private fun NightPicture(s: Session, details: Map<String, Detail?>, modifier: Mo
             }
         }
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(m.surface).padding(16.dp)) {
-            SessionChart(chartDoses(s, details), null, tall = true, marks = feelsOf(s), still = true)
+            SessionChart(chartDoses(s, details, who), null, tall = true, marks = feelsOf(s), still = true)
         }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(m.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             for (id in ids) {

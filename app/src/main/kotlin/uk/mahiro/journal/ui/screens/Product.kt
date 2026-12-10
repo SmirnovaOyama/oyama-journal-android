@@ -66,6 +66,7 @@ import uk.mahiro.journal.ui.AmountRail
 import uk.mahiro.journal.ui.Advisories
 import uk.mahiro.journal.ui.Advice
 import uk.mahiro.journal.core.logWarnings
+import uk.mahiro.journal.core.own
 import uk.mahiro.journal.core.recentTo
 import uk.mahiro.journal.core.PARACETAMOL_SOURCE
 import uk.mahiro.journal.core.Store
@@ -179,7 +180,7 @@ fun ProductScreen(args: Screen.Product) {
             item(key = "in-one") { SectionTitle(tr("In one {0}", trSense(d.per, "per"))) }
             d.parts.forEachIndexed { k, p ->
                 item(key = "part-" + p.substance) {
-                    Block(Modifier.animateItem(), index = k, count = d.parts.size) {
+                    Block(Modifier.animateItem(fadeOutSpec = null, placementSpec = null), index = k, count = d.parts.size) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             PartName(p.substance, p.name, Modifier.weight(1f))
                             IconBtn("close", tr("Remove {0}", partName(p.substance, p.name))) { draft = d.copy(parts = d.parts.filterIndexed { i, _ -> i != k }) }
@@ -196,11 +197,11 @@ fun ProductScreen(args: Screen.Product) {
                 val rows = hits.size + 1
                 hits.forEachIndexed { k, h ->
                     item(key = "hit-" + h.entry.id) {
-                        Segment(k, rows, Modifier.animateItem(), onClick = { addPart(h.entry.id, h.entry.name) }, leading = { Molecule(h.entry.id, 36.dp) }) { T(nameOf(h.entry)) }
+                        Segment(k, rows, Modifier.animateItem(fadeOutSpec = null, placementSpec = null), onClick = { addPart(h.entry.id, h.entry.name) }, leading = { Molecule(h.entry.id, 36.dp) }) { T(nameOf(h.entry)) }
                     }
                 }
                 item(key = "as-written") {
-                    Segment(rows - 1, rows, Modifier.animateItem(), onClick = { addPart(q.trim(), q.trim()) }) { T(tr("Add “{0}” as written", q.trim()), color = m.onSurfaceVariant) }
+                    Segment(rows - 1, rows, Modifier.animateItem(fadeOutSpec = null, placementSpec = null), onClick = { addPart(q.trim(), q.trim()) }) { T(tr("Add “{0}” as written", q.trim()), color = m.onSurfaceVariant) }
                 }
             }
             item(key = "says") {
@@ -225,19 +226,20 @@ fun ProductScreen(args: Screen.Product) {
     val taken = if (product != null && count != null) product.parts.map { it to it.amount * count } else emptyList()
     val byMl = product?.per == "mL"
     val all = Journal.data.ingestions
+    val mine = all.own()
     val joins = remember(all, time / 60_000) {
         val before = all.filter { it.t <= time }
         if (before.isEmpty()) null else sessionsOf(before).first().takeIf { time - it.end <= SESSION_GAP }
     }
     // Each ingredient's page, and those of what was taken in the day around it, for the scales and the warnings.
     val around = remember(all, time / 60_000) { recentTo(all, time, null) }
-    val pages = detailsOf((taken.map { it.first.substance } + around.map { it.substance } + Person.medicines.map { it.first }).distinct().filter { it in Catalogue.byId })
+    val pages = detailsOf((taken.map { it.first.substance } + around.map { it.substance } + Person.medicines.map { it.first } + Person.habits).distinct().filter { it in Catalogue.byId })
     val weight = Store.weightKg
     val warnings = if (pages == null) emptyList() else taken.flatMap { (p, total) ->
         logWarnings(p.substance, Catalogue.byId[p.substance], pages[p.substance], total, p.unit, time, null, pages)
     }.filter { it.source != PARACETAMOL_SOURCE }.distinctBy { it.text }
     val apap = taken.firstOrNull { it.first.substance == PARACETAMOL }
-    val apapTotal = apap?.let { (p, total) -> convertAmount(total, p.unit, "mg")?.let { it + paracetamolMg(all, time, null) } }
+    val apapTotal = apap?.let { (p, total) -> convertAmount(total, p.unit, "mg")?.let { it + paracetamolMg(mine, time, null) } }
 
     fun log() {
         if (product == null || count == null) return
@@ -292,11 +294,11 @@ fun ProductScreen(args: Screen.Product) {
         item(key = "in-one") { SectionTitle(tr("In one {0}", trSense(product.per, "per"))) }
         product.parts.forEachIndexed { k, p ->
             item(key = "has-" + product.id + p.substance) {
-                Segment(k, product.parts.size, Modifier.animateItem(), trailing = { T("${fmtAmount(p.amount)} ${p.unit}", Type.sm.tabular, m.onSurfaceVariant) }) { PartName(p.substance, p.name) }
+                Segment(k, product.parts.size, Modifier.animateItem(fadeOutSpec = null, placementSpec = null), trailing = { T("${fmtAmount(p.amount)} ${p.unit}", Type.sm.tabular, m.onSurfaceVariant) }) { PartName(p.substance, p.name) }
             }
         }
         item(key = "edit-" + product.id) {
-            Row(Modifier.animateItem()) {
+            Row(Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) {
                 Btn(tr("Edit"), kind = BtnKind.Text) { draft = Draft(product.id, product.name, product.per, product.parts.map { DraftPart(it.substance, it.name, fmtAmount(it.amount), it.unit) }, product.route) }
                 Btn(tr("Delete"), kind = BtnKind.Text) {
                     Person.removeProduct(product.id)
@@ -316,7 +318,7 @@ fun ProductScreen(args: Screen.Product) {
                 val rows = pages?.get(p.substance)?.doseRows?.filter { it.segments != null }
                 val row = rows?.firstOrNull { it.roa == (product.route ?: "Oral") } ?: rows?.firstOrNull()
                 val onScale = row?.let { convertAmount(total, p.unit, it.unit, weight) }
-                Block(Modifier.animateItem(), index = k, count = taken.size) {
+                Block(Modifier.animateItem(fadeOutSpec = null, placementSpec = null), index = k, count = taken.size) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         PartName(p.substance, p.name, Modifier.weight(1f))
                         T("${fmtAmount(total)} ${p.unit}", Type.smStrong.tabular)
@@ -326,7 +328,7 @@ fun ProductScreen(args: Screen.Product) {
             }
         }
         if (warnings.isNotEmpty()) item(key = "warnings") {
-            Column(Modifier.animateItem().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.animateItem(fadeOutSpec = null, placementSpec = null).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val grave = warnings.filter { it.danger }
                 val mild = warnings.filter { !it.danger }
                 if (grave.isNotEmpty()) Advisories(grave.map { Advice(it.text, source = it.source?.name, url = it.source?.url) }, tone = c.danger)
@@ -338,7 +340,7 @@ fun ProductScreen(args: Screen.Product) {
             T(
                 if (over) tr("With this dose, you’d have {0} of paracetamol in 24 hours, more than the 4 g limit for adults. Too much can damage your liver. Get medical advice now.", gramsText(apapTotal))
                 else tr("With this dose: {0} of paracetamol in 24 hours. The adult limit is 4 g.", gramsText(apapTotal)),
-                Type.sm, if (over) c.danger else m.onSurfaceVariant, Modifier.animateItem().padding(horizontal = 16.dp, vertical = 12.dp),
+                Type.sm, if (over) c.danger else m.onSurfaceVariant, Modifier.animateItem(fadeOutSpec = null, placementSpec = null).padding(horizontal = 16.dp, vertical = 12.dp),
             )
         }
         item(key = "when") {

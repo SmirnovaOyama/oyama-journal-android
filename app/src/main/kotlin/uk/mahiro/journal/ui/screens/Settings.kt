@@ -2,6 +2,7 @@
 
 package uk.mahiro.journal.ui.screens
 
+import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -57,8 +58,7 @@ import uk.mahiro.journal.ui.SectionTitle
 import uk.mahiro.journal.ui.Segmented
 import uk.mahiro.journal.ui.SettingsRow
 import uk.mahiro.journal.ui.Segment
-import uk.mahiro.journal.ui.lift
-import uk.mahiro.journal.ui.riseThrough
+import uk.mahiro.journal.ui.settleThrough
 import uk.mahiro.journal.ui.T
 import uk.mahiro.journal.ui.Type
 import uk.mahiro.journal.ui.m
@@ -106,6 +106,22 @@ private fun Ask(title: String, line: String, yes: String, onYes: () -> Unit, onN
     )
 }
 
+/** The clipboard's text, if it holds any. */
+internal fun clipboardText(context: Context): String? =
+    runCatching {
+        (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.primaryClip
+            ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+    }.getOrNull()?.takeIf { it.isNotBlank() }
+
+/** Adds a journal given as text, from a file or the clipboard. How many doses and weighings were new,
+ *  or null if the text is no journal; `siteOnly` takes nothing but the site's own export. */
+internal fun addJournal(text: String?, siteOnly: Boolean = false): Int? =
+    text?.takeIf { !siteOnly || it.contains("\"journal.mahiro.uk\"") }?.let { t -> Journal.import(t) { name -> Catalogue.resolve(name)?.let { it.id to it.name } } }
+
+internal fun addedLine(added: Int): String =
+    if (added == 0) tr("Nothing new to import: everything in it is already here.")
+    else tr("Added {0}.", if (added == 1) tr("1 dose") else tr("{0} doses", added))
+
 @Composable
 fun SettingsScreen() {
     val nav = LocalNav.current
@@ -128,12 +144,18 @@ fun SettingsScreen() {
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val text = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() } }.getOrNull() }
-            val added = text?.let { t -> Journal.import(t) { name -> Catalogue.resolve(name)?.let { it.id to it.name } } }
-            said = when {
-                added == null -> tr("This file isn’t a journal exported from here or from PsychonautWiki Journal.")
-                added == 0 -> tr("Nothing new to import: everything in it is already here.")
-                else -> tr("Added {0}.", if (added == 1) tr("1 dose") else tr("{0} doses", added))
-            }
+            val added = addJournal(text)
+            said = if (added == null) tr("This file isn’t a journal exported from here or from PsychonautWiki Journal.") else addedLine(added)
+        }
+    }
+    // The same file as text, for when it was copied and never saved: one tap takes what the clipboard holds.
+    fun paste() {
+        val text = clipboardText(context)
+        val added = addJournal(text)
+        said = when {
+            text == null -> tr("The clipboard is empty.")
+            added == null -> tr("What’s on the clipboard isn’t a journal exported from here or from PsychonautWiki Journal.")
+            else -> addedLine(added)
         }
     }
 
@@ -141,16 +163,23 @@ fun SettingsScreen() {
         item(key = "display") {
             Column {
                 SectionTitle(tr("Display"))
-                SettingsRow(0, 2, tr("Language"), value = Words.lang.label, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("language")) }
-                SettingsRow(1, 2, tr("Appearance"), value = THEMES.first { it.first == Store.theme }.second(), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("appearance")) }
+                SettingsRow(0, 3, tr("Language"), value = Words.lang.label, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("language")) }
+                SettingsRow(1, 3, tr("Appearance"), value = THEMES.first { it.first == Store.theme }.second(), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("appearance")) }
+                SettingsRow(2, 3, tr("Curve colours"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("colours")) }
             }
         }
         item(key = "you") {
             Column {
                 SectionTitle(tr("About you"))
                 val meds = Features.on("medicines")
-                val rows = if (meds) 3 else 2
+                val alerts = Features.on("habits")
+                val rows = 4 + (if (meds) 1 else 0) + (if (alerts) 1 else 0)
                 if (meds) SettingsRow(0, rows, tr("Daily medicines"), value = Person.medicines.size.let { if (it == 0) tr("None") else it.toString() }, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("medicines")) }
+                // What's taken without being logged, beside the medicines that are named.
+                if (alerts) SettingsRow(if (meds) 1 else 0, rows, tr("Combination alerts"), value = Person.habits.size.let { if (it == 0) tr("None") else it.toString() }, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("alerts")) }
+                // What the reader keeps beside the catalogue: units they count in, and things it doesn't have.
+                SettingsRow(rows - 4, rows, tr("Your units"), value = Person.units.count { !it.archived }.let { if (it == 0) tr("None") else it.toString() }, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("units")) }
+                SettingsRow(rows - 3, rows, tr("Your substances"), value = Person.substances.size.let { if (it == 0) tr("None") else it.toString() }, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("substances")) }
                 val off = FEATURES.flatMap { it.items }.count { !Features.on(it.id) }
                 SettingsRow(rows - 2, rows, tr("Features"), value = if (off > 0) tr("{0} off", off) else tr("All on"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("features")) }
                 SettingsRow(rows - 1, rows, tr("Lock and privacy"), value = if (Vault.on) tr("Locked") else null, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("privacy")) }
@@ -160,12 +189,12 @@ fun SettingsScreen() {
         item(key = "journal") {
             Column {
                 SectionTitle(tr("Journal"))
-                SettingsRow(0, 4, tr("Export the journal"), value = if (doses == 1) tr("1 dose") else tr("{0} doses", doses)) { export.launch("oyama-journal.json") }
-                SettingsRow(1, 4, tr("Import a journal")) { import.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
-                SettingsRow(2, 4, tr("Migrate from Oyama Journal Web"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("migrate")) }
-                SettingsRow(3, 4, tr("Delete the journal"), danger = true) { if (doses > 0) asking = "journal" }
-                val up = lift()
-                AnimatedContent(said, transitionSpec = { riseThrough(up) }, label = "said") { line ->
+                SettingsRow(0, 5, tr("Export the journal"), value = if (doses == 1) tr("1 dose") else tr("{0} doses", doses)) { export.launch("oyama-journal.json") }
+                SettingsRow(1, 5, tr("Import a journal")) { import.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
+                SettingsRow(2, 5, tr("Paste a journal")) { paste() }
+                SettingsRow(3, 5, tr("Migrate from Oyama Journal Web"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("migrate")) }
+                SettingsRow(4, 5, tr("Delete the journal"), danger = true) { if (doses > 0) asking = "journal" }
+                AnimatedContent(said, transitionSpec = { settleThrough() }, label = "said") { line ->
                     Footnote(line ?: tr("Stored only on this device. Export it to keep a copy."), Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
                 }
             }
@@ -178,15 +207,21 @@ fun SettingsScreen() {
                 Footnote(tr("Everything stays on this device and is never sent anywhere."), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             }
         }
+        item(key = "safer") {
+            Column {
+                SectionTitle(tr("Safer use"))
+                SettingsRow(0, 2, tr("Safer-use guides"), value = "6", trailing = { Chevron() }) { nav.push(Screen.Guide()) }
+                SettingsRow(1, 2, tr("In an emergency"), trailing = { Chevron() }) { nav.push(Screen.Emergency) }
+            }
+        }
         item(key = "about") {
             Column {
                 SectionTitle(tr("About"))
-                SettingsRow(0, 6, tr("In an emergency"), trailing = { Chevron() }) { nav.push(Screen.Emergency) }
-                SettingsRow(1, 6, tr("A Borrowed Spring"), value = tr("Essay"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("essay")) }
-                SettingsRow(2, 6, tr("Disclaimer"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("disclaimer")) }
-                SettingsRow(3, 6, tr("Show the intro again"), trailing = { Chevron() }) { Store.markOnboarded(false) }
-                SettingsRow(4, 6, tr("Website"), value = "journal.mahiro.uk", trailing = { Out() }) { openLink(context, SITE) }
-                SettingsRow(5, 6, "GitHub", value = tr("Source code"), trailing = { Out() }) { openLink(context, REPO) }
+                SettingsRow(0, 5, tr("A Borrowed Spring"), value = tr("Essay"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("essay")) }
+                SettingsRow(1, 5, tr("Disclaimer"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("disclaimer")) }
+                SettingsRow(2, 5, tr("Show the intro again"), trailing = { Chevron() }) { Store.markOnboarded(false) }
+                SettingsRow(3, 5, tr("Website"), value = "journal.mahiro.uk", trailing = { Out() }) { openLink(context, SITE) }
+                SettingsRow(4, 5, "GitHub", value = tr("Source code"), trailing = { Out() }) { openLink(context, REPO) }
             }
         }
         item(key = "sources") { SectionTitle(tr("Sources")) }

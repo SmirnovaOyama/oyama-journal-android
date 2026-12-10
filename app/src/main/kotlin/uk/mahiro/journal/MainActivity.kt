@@ -47,6 +47,13 @@ import uk.mahiro.journal.ui.Screen
 import uk.mahiro.journal.ui.Tab
 import uk.mahiro.journal.ui.m
 import uk.mahiro.journal.ui.screens.DisclaimerScreen
+import uk.mahiro.journal.ui.screens.AlertsScreen
+import uk.mahiro.journal.ui.screens.OwnUnitScreen
+import uk.mahiro.journal.ui.screens.OwnSubstanceScreen
+import uk.mahiro.journal.ui.screens.GuideScreen
+import uk.mahiro.journal.ui.screens.OwnUnitsScreen
+import uk.mahiro.journal.ui.screens.OwnSubstancesScreen
+import uk.mahiro.journal.ui.screens.CurveColoursScreen
 import uk.mahiro.journal.ui.screens.EmergencyScreen
 import uk.mahiro.journal.ui.screens.HistoryScreen
 import uk.mahiro.journal.ui.screens.LockAfterScreen
@@ -162,6 +169,9 @@ fun App() {
                                     is Screen.Product -> ProductScreen(screen)
                                     is Screen.Log -> LogScreen(screen)
                                     Screen.Emergency -> EmergencyScreen()
+                                    is Screen.OwnUnit -> OwnUnitScreen(screen)
+                                    is Screen.OwnSubstance -> OwnSubstanceScreen(screen.name)
+                                    is Screen.Guide -> GuideScreen(screen.which)
                                     is Screen.SettingsPage -> when (screen.which) {
                                         "medicines" -> MedicinesScreen()
                                         "features" -> FeaturesScreen()
@@ -171,6 +181,10 @@ fun App() {
                                         "language" -> LanguageScreen()
                                         "appearance" -> AppearanceScreen()
                                         "essay" -> EssayScreen()
+                                        "alerts" -> AlertsScreen()
+                                        "units" -> OwnUnitsScreen()
+                                        "substances" -> OwnSubstancesScreen()
+                                        "colours" -> CurveColoursScreen()
                                         else -> DisclaimerScreen()
                                     }
                                 }
