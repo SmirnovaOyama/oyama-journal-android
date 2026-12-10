@@ -38,12 +38,49 @@ data class Ingestion(
     val note: String? = null,
     val fresh: Boolean? = null,
     val at: Double? = null,
+    /** When it was finished, for a dose taken over a while: a drink, a joint passed round. */
+    val end: Double? = null,
+    /** How far off an estimate may be, either way, in `unit`. */
+    val sd: Double? = null,
+    /** Who took it, when it wasn't the reader. Their doses are kept beside the reader's, never among them. */
+    val who: String? = null,
+    /** How it was counted, in a unit of the reader's own (core/Person.kt, OwnUnit): so many of `per`.
+     *  `dose` and `unit` still say what that comes to, so everything that reads an amount reads this one too. */
+    val count: Double? = null,
+    val per: String? = null,
+    /** How full the stomach was, for a dose swallowed: one of STOMACHS. */
+    val stomach: String? = null,
 ) {
     val t: Long get() = time.toLong()
+    /** When the last of it was taken. */
+    val last: Long get() = (end ?: time).toLong()
 }
 
+/** What's said of a session as a whole. `place` is where it was, in the reader's own words;
+ *  `lat` and `lon` only ever come from a file that carried them. */
 @Serializable
-data class SessionMeta(val title: String? = null, val note: String? = null, val favorite: Boolean? = null, val rating: String? = null, val at: Double? = null)
+data class SessionMeta(
+    val title: String? = null,
+    val note: String? = null,
+    val favorite: Boolean? = null,
+    val rating: String? = null,
+    val at: Double? = null,
+    val place: String? = null,
+    val lat: Double? = null,
+    val lon: Double? = null,
+)
+
+/** How full a stomach was, emptiest first, and how many minutes longer something swallowed takes to be felt
+ *  (PsychonautWiki Journal's figures). */
+val STOMACHS = listOf("empty" to 0.0, "quarter" to 45.0, "half" to 90.0, "full" to 180.0, "very full" to 240.0)
+
+fun stomachDelay(i: Ingestion): Double = if (i.route == "Oral") STOMACHS.firstOrNull { it.first == i.stomach }?.second ?: 0.0 else 0.0
+
+/** The reader's own doses: what tolerance, limits, warnings and totals are worked out over. */
+fun List<Ingestion>.own(): List<Ingestion> = if (none { it.who != null }) this else filter { it.who == null }
+
+/** One person's doses: the reader's for null, someone else's by name. */
+fun List<Ingestion>.takenBy(who: String?): List<Ingestion> = if (who == null) own() else filter { it.who == who }
 
 @Serializable
 data class JournalData(
@@ -86,13 +123,17 @@ fun sessionsOf(list: List<Ingestion>): List<Session> {
         val cur = out.lastOrNull()
         if (cur != null && i.fresh != true && i.t - cur.end <= SESSION_GAP) {
             cur.ingestions += i
-            cur.end = i.t
-        } else out += Session(i.id, i.t, i.t, mutableListOf(i))
+            cur.end = maxOf(cur.end, i.last)
+        } else out += Session(i.id, i.t, i.last, mutableListOf(i))
     }
     return out.asReversed()
 }
 
-fun historyOf(list: List<Ingestion>, substance: String): List<Ingestion> = list.filter { it.substance == substance }.sortedByDescending { it.time }
+/** The sessions with the reader's own doses in them, each holding only those: what the reader's figures count. A session keeps its id. */
+fun ownSessions(list: List<Ingestion>): List<Session> =
+    sessionsOf(list).mapNotNull { s -> s.ingestions.filter { it.who == null }.takeIf { it.isNotEmpty() }?.let { Session(s.id, s.start, s.end, it.toMutableList()) } }
+
+fun historyOf(list: List<Ingestion>, substance: String): List<Ingestion> = list.own().filter { it.substance == substance }.sortedByDescending { it.time }
 
 /** The journal without these doses. A session keeps its name and notes while any dose of it is left. */
 fun withoutDoses(d: JournalData, ids: Collection<String>, now: Long = System.currentTimeMillis()): JournalData {
@@ -226,6 +267,14 @@ object Journal {
         )
     }
 
+    /** Everyone else a dose has been logged for, the latest first. */
+    val people: List<String> get() = data.ingestions.filter { it.who != null }.sortedByDescending { it.time }.map { it.who!! }.distinct()
+
+    /** A curve's colour, chosen by hand: one of the site's ten. */
+    fun setColor(substance: String, name: String) {
+        if (name in Tok.curveNames && data.colors[substance] != name) commit(data.copy(colors = data.colors + (substance to name)))
+    }
+
     /** The colour of a substance's curve: one of the site's ten, handed out in order. */
     fun colorIndex(substance: String): Int = Tok.curveNames.indexOf(data.colors[substance]).coerceAtLeast(0)
     fun color(substance: String): Color = Tok.curves[colorIndex(substance)]
@@ -245,14 +294,17 @@ object Journal {
     /** Adds a file's doses to the journal: one exported from here or the site, or from
      *  PsychonautWiki Journal. Returns how many were new, or null if the file is neither. */
     fun import(text: String, resolve: (String) -> Pair<String, String>? = { null }): Int? {
-        val ours = runCatching { JournalJson.decodeFromString<JournalData>(text) }.getOrNull()?.takeIf { text.contains("\"ingestions\"") }
-        val incoming = ours ?: parsePsychonautWiki(text, resolve) ?: return null
+        val ours = runCatching { JournalJson.decodeFromString<JournalData>(text) }.getOrNull()?.takeIf { text.contains("\"ingestions\"") && !text.contains("\"experiences\"") }
+        val theirs = if (ours == null) parsePsychonautWiki(text, resolve) ?: return null else null
+        val incoming = ours ?: theirs!!.journal
+        // What the file says of the person: the medicines, limits and products beside our own, or the units and substances its reader made.
         if (ours != null) runCatching {
             JournalJson.parseToJsonElement(text).jsonObject["person"]?.let { Person.import(JournalJson.decodeFromJsonElement(PersonData.serializer(), it)) }
         }
+        if (theirs != null && (theirs.person.units.isNotEmpty() || theirs.person.substances.isNotEmpty())) Person.import(theirs.person)
         val have = data.ingestions.associateBy { it.id }
         // A dose already here (same substance, same minute, same amount) isn't added twice.
-        fun same(i: Ingestion) = "${i.substance}|${Math.round(i.time / 60000)}|${i.dose}"
+        fun same(i: Ingestion) = "${i.substance}|${Math.round(i.time / 60000)}|${i.dose}|${i.who ?: ""}"
         val known = data.ingestions.map(::same).toMutableSet()
         val fresh = incoming.ingestions.filter { it.id !in have && it.id !in data.gone && known.add(same(it)) }
         // Weighings: one at the same minute and weight is the same one.
@@ -306,6 +358,9 @@ object Store {
         private set
     var langTag: String? = null
         private set
+    /** How a session's doses are timed: "clock", "ago", "start" (since the first) or "apart" (since the one before). */
+    var timeShow by mutableStateOf("clock")
+        private set
     /** When the weight or its unit was last set, for syncing. */
     private var weightAt = 0.0
 
@@ -313,6 +368,7 @@ object Store {
         prefs = context.getSharedPreferences("oyama", Context.MODE_PRIVATE)
         onboarded = prefs.getBoolean("onboarded", false)
         theme = prefs.getString("theme", "system") ?: "system"
+        timeShow = prefs.getString("timeShow", "clock") ?: "clock"
         langTag = prefs.getString("lang", null)
         // Kept exactly, as text; before that as a float, read as its shortest decimal (61.2, not 61.200000762…).
         weightKg = prefs.getString("weightKgExact", null)?.toDoubleOrNull() ?: prefs.getFloat("weightKg", 0f).takeIf { it > 0 }?.toString()?.toDouble()
@@ -367,6 +423,11 @@ object Store {
         prefs.edit().putString("theme", v).apply()
     }
 
+    fun chooseTimeShow(v: String) {
+        timeShow = v
+        prefs.edit().putString("timeShow", v).apply()
+    }
+
     fun chooseLang(tag: String) {
         langTag = tag
         prefs.edit().putString("lang", tag).apply()
@@ -415,21 +476,92 @@ private val PW_ROUTES = mapOf(
 )
 private val SHULGIN = mapOf("MINUS" to "-", "PLUS_MINUS" to "±", "PLUS" to "+", "TWO_PLUS" to "++", "THREE_PLUS" to "+++", "FOUR_PLUS" to "++++")
 
-/* A file from PsychonautWiki Journal (lib/journal.ts, parseImport): experiences,
-   each with its ingestions, ratings and timed notes. Each dose is matched to the
-   catalogue by name; a rating or note given at a time is a feeling at that time;
-   the experience's title, words and overall rating go on the session its first
-   dose opens. */
-fun parsePsychonautWiki(text: String, resolve: (String) -> Pair<String, String>?): JournalData? {
+private val PW_STOMACHS = mapOf("EMPTY" to "empty", "QUARTERFULL" to "quarter", "HALFFULL" to "half", "FULL" to "full", "VERYFULL" to "very full")
+
+/** PsychonautWiki Journal's colours, each as the nearest of the site's ten curves. */
+private val PW_COLOURS: Map<String, Int> = listOf(
+    0 to "CORAL RUST ORANGE_RED AUBURN SADDLE_BROWN BROWN",
+    1 to "BLUE DODGER_BLUE ROYAL_BLUE",
+    2 to "GREEN FOREST_GREEN SEA_GREEN JUNGLE_GREEN MINT",
+    3 to "YELLOW DARK_GOLD GOLD KHAKI",
+    4 to "PINK MAGENTA DARK_MAGENTA FUCHSIA DEEP_PINK GRAYISH_MAGENTA HOT_PINK JAZZBERRY_JAM BYZANTIUM",
+    5 to "TEAL CYAN LIGHT_SEA_GREEN DARK_TURQUOISE",
+    6 to "RED FIRE_ENGINE_RED TOMATO CINNABAR MAROON",
+    7 to "OLIVE OLIVE_DRAB DARK_OLIVE_GREEN MOSS_GREEN LIME LIME_GREEN",
+    8 to "INDIGO DEEP_LAVENDER BLUE_VIOLET DARK_VIOLET PURPLE HELIOTROPE",
+    9 to "ORANGE DARK_ORANGE BRONZE",
+).flatMap { (k, names) -> names.split(' ').map { it to k } }.toMap()
+
+private fun JsonElement?.str(): String = (this as? JsonPrimitive)?.takeIf { it.isString }?.content ?: ""
+private fun JsonElement?.number(): Double? = (this as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toDoubleOrNull()?.takeIf { it.isFinite() }
+private fun JsonElement?.yes(): Boolean = (this as? JsonPrimitive)?.content == "true"
+private fun JsonElement?.objects(): List<JsonObject> = (this as? kotlinx.serialization.json.JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
+private fun JsonElement?.moment(): Double? {
+    val p = this as? JsonPrimitive ?: return null
+    if (!p.isString) return p.content.toDoubleOrNull()
+    return runCatching { java.time.Instant.parse(p.content).toEpochMilli().toDouble() }.getOrNull()
+}
+
+/** What a file from elsewhere comes to: the journal, and what it says of the person beside it. */
+class Imported(val journal: JournalData, val person: PersonData = PersonData())
+
+/* A file from PsychonautWiki Journal: experiences, each with its ingestions,
+   ratings and timed notes; beside them the units and substances its reader
+   made, and the colours they chose. Nothing it carries is left behind.
+
+   Each dose is matched to the catalogue by name. A rating or note given at a
+   time is a feeling at that time. An experience is a session: its first dose
+   opens one of its own, however soon after the last, and carries its title,
+   words, overall rating, heart and place.
+
+   A dose counted in a unit of the reader's own (2 capsules of 40 mg) keeps
+   its count and its unit, and says what that comes to. A dose logged for
+   someone else stays theirs. A dose taken over a while keeps when it ended. */
+fun parsePsychonautWiki(text: String, resolve: (String) -> Pair<String, String>?): Imported? {
     val root = runCatching { JournalJson.parseToJsonElement(text).jsonObject }.getOrNull() ?: return null
     val experiences = (root["experiences"] as? kotlinx.serialization.json.JsonArray) ?: return null
-    fun JsonElement?.str(): String = (this as? JsonPrimitive)?.takeIf { it.isString }?.content ?: ""
-    fun JsonElement?.when_(): Double? {
-        val p = this as? JsonPrimitive ?: return null
-        if (!p.isString) return p.content.toDoubleOrNull()
-        return runCatching { java.time.Instant.parse(p.content).toEpochMilli().toDouble() }.getOrNull()
+    val stamp = System.currentTimeMillis().toDouble()
+    /** What a name is logged under here, and shown as. */
+    fun known(named: String): Pair<String, String> = resolve(named) ?: (named to named)
+
+    // The units of their own, by the number the file knows them by.
+    val units = HashMap<Long, OwnUnit>()
+    for (u in root["customUnits"].objects()) {
+        val n = u["id"].number()?.toLong() ?: continue
+        val named = u["substanceName"].str().trim()
+        if (named.isEmpty()) continue
+        val (id, name) = known(named)
+        val word = u["unit"].str().trim().ifEmpty { "pill" }
+        val each = u["dose"].number()?.takeIf { it > 0 }
+        units[n] = OwnUnit(
+            // The same unit read from the same file twice is one unit.
+            id = "pw:" + listOf(n.toString(), id, u["name"].str().trim(), word).joinToString("|"),
+            substance = id,
+            name = name,
+            label = u["name"].str().trim(),
+            unit = word,
+            plural = u["unitPlural"].str().trim().ifEmpty { null },
+            route = PW_ROUTES[u["administrationRoute"].str().uppercase()] ?: "Oral",
+            each = each,
+            of = u["originalUnit"].str().trim().ifEmpty { "mg" },
+            estimate = u["isEstimate"].yes() && each != null,
+            sd = u["estimatedDoseStandardDeviation"].number()?.takeIf { it > 0 && each != null },
+            note = u["note"].str().trim(),
+            archived = u["isArchived"].yes(),
+            at = stamp,
+        )
     }
-    fun JsonElement?.objects(): List<JsonObject> = (this as? kotlinx.serialization.json.JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
+    val described = root["customSubstances"].objects().mapNotNull { o ->
+        val name = o["name"].str().trim().ifEmpty { return@mapNotNull null }
+        name.lowercase() to OwnSubstance(name = name, unit = o["units"].str().trim().ifEmpty { "mg" }, says = o["description"].str().trim(), at = stamp)
+    }.toMap()
+    val colors = HashMap<String, String>()
+    for (c in root["substanceCompanions"].objects()) {
+        val named = c["substanceName"].str().trim()
+        val k = PW_COLOURS[c["color"].str().uppercase()] ?: continue
+        if (named.isNotEmpty()) colors[known(named).first] = Tok.curveNames[k]
+    }
+
     val ingestions = mutableListOf<Ingestion>()
     val meta = mutableMapOf<String, SessionMeta>()
     val feels = mutableListOf<Feeling>()
@@ -438,42 +570,71 @@ fun parsePsychonautWiki(text: String, resolve: (String) -> Pair<String, String>?
         val words = e["text"].str().trim()
         val ratings = e["ratings"].objects()
         // Its overall rating is the session's; without one, the last given along the way is.
-        val overall = ratings.firstOrNull { it["time"].when_() == null } ?: ratings.lastOrNull()
+        val overall = ratings.firstOrNull { it["time"].moment() == null } ?: ratings.lastOrNull()
         val rating = overall?.let { SHULGIN[it["option"].str()] }
         for (x in ratings) {
-            val time = x["time"].when_() ?: continue
+            val time = x["time"].moment() ?: continue
             val mark = SHULGIN[x["option"].str()] ?: continue
             feels += Feeling(newId(), time, rating = mark)
         }
         for (x in e["timedNotes"].objects()) {
-            val time = x["time"].when_() ?: continue
+            val time = x["time"].moment() ?: continue
             val note = x["note"].str().trim().ifEmpty { null } ?: continue
             feels += Feeling(newId(), time, note = note)
         }
-        val mine = mutableListOf<Ingestion>()
+        val taken = mutableListOf<Ingestion>()
         for (x in e["ingestions"].objects()) {
             val named = x["substanceName"].str().trim()
-            val time = x["time"].when_()
+            val time = x["time"].moment()
             if (named.isEmpty() || time == null) continue
-            val hit = resolve(named)
-            val dose = (x["dose"] as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toDoubleOrNull()?.takeIf { it.isFinite() }
-            mine += Ingestion(
+            val (id, name) = known(named)
+            val written = x["dose"].number()
+            val own = x["customUnitId"].number()?.let { units[it.toLong()] }
+            val spread = x["estimatedDoseStandardDeviation"].number()?.takeIf { it > 0 }
+            // Counted in a unit of their own, what's written is how many: the amount is that many of what one holds.
+            val dose = if (own == null) written else if (written != null && own.each != null) written * own.each else null
+            taken += Ingestion(
                 id = newId(),
-                substance = hit?.first ?: named,
-                name = hit?.second ?: named,
+                substance = id,
+                name = name,
                 route = PW_ROUTES[x["administrationRoute"].str().uppercase()] ?: "Oral",
                 dose = dose,
-                unit = x["units"].str().ifEmpty { "mg" },
-                estimate = (x["isDoseAnEstimate"] as? JsonPrimitive)?.content == "true",
+                unit = own?.of ?: x["units"].str().ifEmpty { "mg" },
+                estimate = x["isDoseAnEstimate"].yes() || (own?.estimate == true && dose != null),
                 time = time,
                 note = x["notes"].str().trim().ifEmpty { null },
+                end = x["endTime"].moment()?.takeIf { it > time },
+                sd = if (dose == null) null else if (own == null) spread else (own.sd?.let { it * written!! } ?: spread?.let { it * own.each!! }),
+                who = x["consumerName"].str().trim().ifEmpty { null },
+                count = written.takeIf { own != null },
+                per = own?.id,
+                stomach = PW_STOMACHS[x["stomachFullness"].str().uppercase()],
             )
         }
-        ingestions += mine
-        val first = mine.minByOrNull { it.time }
-        if (first != null && (title.isNotEmpty() || words.isNotEmpty() || rating != null)) {
-            meta[first.id] = SessionMeta(title = title.ifEmpty { null }, note = words.ifEmpty { null }, rating = rating)
+        // The experience is a session of its own: its first dose opens one, whoever took it.
+        val first = taken.minByOrNull { it.time }
+        if (first != null) {
+            val at = taken.indexOf(first)
+            taken[at] = first.copy(fresh = true)
+            val place = e["location"] as? JsonObject
+            val where = place?.get("name").str().trim().ifEmpty { null }
+            val favorite = e["isFavorite"].yes()
+            if (title.isNotEmpty() || words.isNotEmpty() || rating != null || favorite || where != null) meta[first.id] = SessionMeta(
+                title = title.ifEmpty { null },
+                note = words.ifEmpty { null },
+                favorite = true.takeIf { favorite },
+                rating = rating,
+                place = where,
+                lat = place?.get("latitude").number().takeIf { where != null },
+                lon = place?.get("longitude").number().takeIf { where != null },
+            )
         }
+        ingestions += taken
     }
-    return JournalData(ingestions = ingestions, meta = meta, feels = feels.sortedBy { it.time })
+    // Only the units a dose was counted in, or that are still in use, and only what was described.
+    val used = ingestions.mapNotNull { it.per }.toSet()
+    return Imported(
+        JournalData(ingestions = ingestions, colors = colors, meta = meta, feels = feels.sortedBy { it.time }),
+        PersonData(units = units.values.filter { it.id in used || !it.archived }.associateBy { it.id }, substances = described),
+    )
 }

@@ -18,13 +18,22 @@ fun sessionEnd(s: Session, details: Map<String, Detail?>): Long = s.ingestions.m
     // A level worked out from the half-life can run for days: it doesn't
     // hold a session open past 12 hours.
     val over = if (c == null) 360.0 else if (c.course.fromHalfLife) min(c.course.over, 720.0) else c.course.over
-    i.t + (over * MINUTE).toLong()
+    i.last + ((over + stomachDelay(i)) * MINUTE).toLong()
 }
 
 fun sessionOver(s: Session, details: Map<String, Detail?>, t: Long) = t >= sessionEnd(s, details)
 
-/** A session's doses as its chart draws them: each against its own common dose. */
-fun chartDoses(s: Session, details: Map<String, Detail?>): List<ChartDose> = s.ingestions.map { i ->
+/** Everyone a session holds doses of: the reader (null) first when they took any, then the others by name. */
+fun peopleOf(s: Session): List<String?> {
+    val others = s.ingestions.mapNotNull { it.who }.distinct().sorted()
+    return if (others.isEmpty() || s.ingestions.any { it.who == null }) listOf<String?>(null) + others else others
+}
+
+/** What the one a session is first about took in it: the reader, or with none of the reader's doses, the first other. One person's mix, never two people's. */
+fun leadSubstances(s: Session): List<String> = s.ingestions.takenBy(peopleOf(s).first()).map { it.substance }.distinct()
+
+/** One person's doses in a session as a chart draws them, each against its own common dose: the reader's for null. */
+fun chartDoses(s: Session, details: Map<String, Detail?>, who: String? = null): List<ChartDose> = s.ingestions.takenBy(who).map { i ->
     val d = details[i.substance]
     val row = d?.doseRows?.firstOrNull { it.roa == i.route }
     val common = row?.seg("common")
@@ -33,22 +42,26 @@ fun chartDoses(s: Session, details: Map<String, Detail?>): List<ChartDose> = s.i
     ChartDose(
         id = i.id,
         time = i.t,
-        course = courseFor(d?.durationRows, i.route)?.course,
+        course = courseFor(d?.durationRows, i.route)?.course?.later(stomachDelay(i)),
         strength = if (amount != null && common != null) amount / ((common.first + common.second) / 2) else 1.0,
         group = i.substance,
         label = d?.let { nameOf(it) } ?: i.name,
         colorIndex = Journal.colorIndex(i.substance),
         category = d?.category,
         wording = wordingOf(d),
+        until = i.end?.toLong()?.takeIf { it > i.t },
     )
 }
+
+/** A session's own doses, or with none of the reader's in it, everyone's. */
+private fun namedIn(s: Session): List<Ingestion> = s.ingestions.own().ifEmpty { s.ingestions }
 
 /** The name a logged dose goes by: the catalogue's, or as it was written. */
 fun nameOf(i: Ingestion): String = Catalogue.byId[i.substance]?.let { nameOf(it) } ?: i.name.ifEmpty { i.substance }
 
 fun substancesOf(s: Session): List<String> = s.ingestions.map { it.substance }.distinct()
 
-fun sessionName(s: Session): String = phraseList(substancesOf(s).map { id -> nameOf(s.ingestions.first { it.substance == id }) })
+fun sessionName(s: Session): String = namedIn(s).let { own -> phraseList(own.map { it.substance }.distinct().map { id -> nameOf(own.first { it.substance == id }) }) }
 
 /** Today, Yesterday, or the day as the reader's language writes it. */
 fun dayLabel(t: Long): String {
@@ -61,6 +74,13 @@ fun dayLabel(t: Long): String {
     val skeleton = if (d.get(Calendar.YEAR) != today.get(Calendar.YEAR)) "yMMMEd" else "MMMEd"
     return java.text.SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(Words.locale, skeleton), Words.locale).format(d.time)
 }
+
+/** A logged dose's amount as it's written: 100 mg, ~100 mg, 100±10 mg. */
+fun amountText(i: Ingestion): String =
+    if (i.dose != null && i.sd != null && i.sd > 0) "${fmtDose(i.dose)}±${fmtDose(i.sd)} ${unitText(i.unit)}" else doseText(i.dose, i.unit, i.estimate)
+
+/** When a dose was taken: 21:30, or 21:30–22:10 when it took a while. */
+fun clockSpan(i: Ingestion): String = if (i.end != null && i.last > i.t) "${clockOf(i.t)}–${clockOf(i.last)}" else clockOf(i.t)
 
 /** How long ago, in the journal's words. */
 fun since(t: Long, now: Long): String {
@@ -159,6 +179,10 @@ fun recentTo(list: List<Ingestion>, time: Long, editing: String?): List<Ingestio
  * Said before a dose is logged: too much paracetamol in a day, the same
  * thing taken again while it's still at work, and anything from the last
  * day it mixes badly with, one line for each verdict.
+ *
+ * A dose logged for someone else (`who`) is weighed against what that
+ * person took, not the reader: the reader's limits and daily medicines
+ * are the reader's alone.
  */
 fun logWarnings(
     key: String,
@@ -169,12 +193,13 @@ fun logWarnings(
     time: Long,
     editing: String?,
     others: Map<String, Detail?>,
+    who: String? = null,
 ): List<LogWarning> {
     val out = ArrayList<LogWarning>()
-    val all = Journal.data.ingestions
+    val all = Journal.data.ingestions.takenBy(who)
     val shown = entry?.let { nameOf(it) } ?: key
     // The limits set while sober, said back.
-    val limit = Person.limit(key)
+    val limit = if (who == null) Person.limit(key) else null
     if (limit?.max != null && limit.unit != null) {
         val mine = dose?.let { convertAmount(it, unit.ifEmpty { limit.unit }, limit.unit) } ?: 0.0
         val total = nightTotal(all, key, time, limit.unit, editing) + mine
@@ -190,7 +215,8 @@ fun logWarnings(
         val total = paracetamolMg(all, time, editing) + mine
         if (total > PARACETAMOL_DAY_MG) {
             out += LogWarning(
-                tr("With this dose, you’d have {0} of paracetamol in 24 hours, more than the 4 g limit for adults. Too much can damage your liver. Get medical advice now.", gramsText(total)),
+                if (who != null) tr("With this dose, {1} would have {0} of paracetamol in 24 hours, more than the 4 g limit for adults. Too much can damage the liver. Get medical advice now.", gramsText(total), who)
+                else tr("With this dose, you’d have {0} of paracetamol in 24 hours, more than the 4 g limit for adults. Too much can damage your liver. Get medical advice now.", gramsText(total)),
                 danger = true,
                 source = PARACETAMOL_SOURCE,
             )
@@ -208,6 +234,9 @@ fun logWarnings(
         val amount = if (same.dose != null) " (${doseText(same.dose, same.unit, same.estimate)})" else ""
         out += LogWarning(
             when {
+                who != null && c != null && ago < c.course.over ->
+                    tr("{4} took {0}{1} {2} ago. It can last {3}, so another dose adds to what’s still active.", nameOf(entry), amount, formatMinutes(ago), formatMinutes(c.course.over), who)
+                who != null -> tr("{3} took {0}{1} {2} ago.", nameOf(entry), amount, formatMinutes(ago), who)
                 c != null && ago < c.course.over && c.exact ->
                     tr("You took {0}{1} {2} ago. It usually lasts {3}, so another dose adds to what’s still active.", nameOf(entry), amount, formatMinutes(ago), formatMinutes(c.course.over))
                 c != null && ago < c.course.over ->
@@ -233,10 +262,16 @@ fun logWarnings(
     }
     // A medicine taken every day counts as taken today. Then what was logged days ago and may still be at work.
     val further = ArrayList<Pair<PairResult, Long?>>()
-    for ((id, _) in Person.medicines) {
+    if (who == null) for ((id, _) in Person.medicines) {
         val other = Catalogue.byId[id] ?: continue
         if (other.id == entry.id || !seen.add(other.id)) continue
         further += checkPair(entry, other, detail, others[other.id], Catalogue.matrix) to null
+    }
+    // And what's taken without being logged: the reader said so once, so it's checked every time.
+    val unlogged = ArrayList<PairResult>()
+    if (who == null) for (other in habitEntries()) {
+        if (other.id == entry.id || !seen.add(other.id)) continue
+        unlogged += checkPair(entry, other, detail, others[other.id], Catalogue.matrix)
     }
     if (Features.on("lingering")) for (i in lingering(all, others, time, editing)) {
         val other = Catalogue.byId[i.substance] ?: continue
@@ -251,6 +286,10 @@ fun logWarnings(
             danger = v.tone == "danger",
         )
     }
+    unlogged.filter { rank(it.verdict) >= rank("Caution") }.sortedByDescending { rank(it.verdict) }.groupBy { it.verdict }.forEach { (verdict, ps) ->
+        val v = VERDICT.getValue(verdict)
+        out += LogWarning(tr("{0} with {1}, which you take without logging. {2}", tr(v.label), phraseList(ps.map { nameOf(it.b) }), tr(v.meaning)), danger = v.tone == "danger")
+    }
     return out
 }
 
@@ -263,7 +302,7 @@ class LastTime(val session: Session, val note: String?, val rating: String?, val
 fun lastTime(data: JournalData, substance: String, time: Long): LastTime? {
     for (s in sessionsOf(data.ingestions)) {
         if (s.end >= time - SESSION_GAP) continue
-        val doses = s.ingestions.filter { it.substance == substance }
+        val doses = s.ingestions.filter { it.who == null && it.substance == substance }
         if (doses.isEmpty()) continue
         val meta = data.meta[s.id]
         val doseNotes = doses.mapNotNull { it.note?.trim()?.ifEmpty { null } }

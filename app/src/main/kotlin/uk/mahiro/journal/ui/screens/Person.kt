@@ -14,6 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import uk.mahiro.journal.core.Catalogue
 import uk.mahiro.journal.core.FEATURES
+import uk.mahiro.journal.core.HABITS
+import uk.mahiro.journal.core.habitEntry
 import uk.mahiro.journal.core.Features
 import uk.mahiro.journal.core.PairResult
 import uk.mahiro.journal.core.Person
@@ -117,6 +119,41 @@ fun MedicinesScreen() {
             item(key = "together-says") {
                 Footnote(tr("What the sources say about taking these together. If they were prescribed together, that was your prescriber’s call. Don’t stop either one because of this; ask your prescriber."), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             }
+        }
+        item(key = "kept") { Footnote(tr("Everything stays on this device and is never sent anywhere."), Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) }
+    }
+}
+
+/** What's taken without being logged, a switch each: checked against every dose as if it had been. */
+@Composable
+fun AlertsScreen() {
+    val nav = LocalNav.current
+    Page(title = tr("Combination alerts"), back = true) {
+        item(key = "says") {
+            T(tr("Turn on what you take without logging it: a drink, coffee, the pill. The dose form, substance pages and the mix checker then warn about it as if it were logged."), Type.sm, m.onSurfaceVariant, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        }
+        for ((group, title) in listOf("Everyday" to "Everyday things", "Medicines" to "Medicines, by kind")) {
+            val list = HABITS.filter { it.group == group }.mapNotNull { h -> habitEntry(h.id) }
+            item(key = "title-$group") { SectionTitle(tr(title)) }
+            list.forEachIndexed { k, e ->
+                item(key = "habit-" + e.id) {
+                    // Named among the daily medicines, it is checked already, and more exactly.
+                    val named = Person.isMedicine(e.id)
+                    val on = named || Person.isHabit(e.id)
+                    Segment(
+                        k, list.size,
+                        onClick = { if (!named) Person.setHabit(e.id, !on) },
+                        supporting = if (named) ({ T(tr("Already one of your daily medicines"), Type.sm) }) else null,
+                        trailing = { Toggle(on) { if (!named) Person.setHabit(e.id, it) } },
+                    ) { T(nameOf(e)) }
+                }
+            }
+        }
+        item(key = "named") {
+            Footnote(tr("A kind is checked by what the sources say of the whole kind. A medicine you can name is checked more exactly under Daily medicines."), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        }
+        if (Features.on("medicines")) item(key = "medicines") {
+            Segment(0, 1, onClick = { nav.push(Screen.SettingsPage("medicines")) }, trailing = { Glyph("chevron-right", 20.dp, m.onSurfaceVariant) }) { T(tr("Daily medicines")) }
         }
         item(key = "kept") { Footnote(tr("Everything stays on this device and is never sent anywhere."), Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) }
     }

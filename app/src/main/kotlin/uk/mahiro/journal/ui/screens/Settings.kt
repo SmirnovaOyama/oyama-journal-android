@@ -163,16 +163,23 @@ fun SettingsScreen() {
         item(key = "display") {
             Column {
                 SectionTitle(tr("Display"))
-                SettingsRow(0, 2, tr("Language"), value = Words.lang.label, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("language")) }
-                SettingsRow(1, 2, tr("Appearance"), value = THEMES.first { it.first == Store.theme }.second(), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("appearance")) }
+                SettingsRow(0, 3, tr("Language"), value = Words.lang.label, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("language")) }
+                SettingsRow(1, 3, tr("Appearance"), value = THEMES.first { it.first == Store.theme }.second(), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("appearance")) }
+                SettingsRow(2, 3, tr("Curve colours"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("colours")) }
             }
         }
         item(key = "you") {
             Column {
                 SectionTitle(tr("About you"))
                 val meds = Features.on("medicines")
-                val rows = if (meds) 3 else 2
+                val alerts = Features.on("habits")
+                val rows = 4 + (if (meds) 1 else 0) + (if (alerts) 1 else 0)
                 if (meds) SettingsRow(0, rows, tr("Daily medicines"), value = Person.medicines.size.let { if (it == 0) tr("None") else it.toString() }, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("medicines")) }
+                // What's taken without being logged, beside the medicines that are named.
+                if (alerts) SettingsRow(if (meds) 1 else 0, rows, tr("Combination alerts"), value = Person.habits.size.let { if (it == 0) tr("None") else it.toString() }, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("alerts")) }
+                // What the reader keeps beside the catalogue: units they count in, and things it doesn't have.
+                SettingsRow(rows - 4, rows, tr("Your units"), value = Person.units.count { !it.archived }.let { if (it == 0) tr("None") else it.toString() }, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("units")) }
+                SettingsRow(rows - 3, rows, tr("Your substances"), value = Person.substances.size.let { if (it == 0) tr("None") else it.toString() }, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("substances")) }
                 val off = FEATURES.flatMap { it.items }.count { !Features.on(it.id) }
                 SettingsRow(rows - 2, rows, tr("Features"), value = if (off > 0) tr("{0} off", off) else tr("All on"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("features")) }
                 SettingsRow(rows - 1, rows, tr("Lock and privacy"), value = if (Vault.on) tr("Locked") else null, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("privacy")) }
@@ -200,15 +207,21 @@ fun SettingsScreen() {
                 Footnote(tr("Everything stays on this device and is never sent anywhere."), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             }
         }
+        item(key = "safer") {
+            Column {
+                SectionTitle(tr("Safer use"))
+                SettingsRow(0, 2, tr("Safer-use guides"), value = "6", trailing = { Chevron() }) { nav.push(Screen.Guide()) }
+                SettingsRow(1, 2, tr("In an emergency"), trailing = { Chevron() }) { nav.push(Screen.Emergency) }
+            }
+        }
         item(key = "about") {
             Column {
                 SectionTitle(tr("About"))
-                SettingsRow(0, 6, tr("In an emergency"), trailing = { Chevron() }) { nav.push(Screen.Emergency) }
-                SettingsRow(1, 6, tr("A Borrowed Spring"), value = tr("Essay"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("essay")) }
-                SettingsRow(2, 6, tr("Disclaimer"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("disclaimer")) }
-                SettingsRow(3, 6, tr("Show the intro again"), trailing = { Chevron() }) { Store.markOnboarded(false) }
-                SettingsRow(4, 6, tr("Website"), value = "journal.mahiro.uk", trailing = { Out() }) { openLink(context, SITE) }
-                SettingsRow(5, 6, "GitHub", value = tr("Source code"), trailing = { Out() }) { openLink(context, REPO) }
+                SettingsRow(0, 5, tr("A Borrowed Spring"), value = tr("Essay"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("essay")) }
+                SettingsRow(1, 5, tr("Disclaimer"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("disclaimer")) }
+                SettingsRow(2, 5, tr("Show the intro again"), trailing = { Chevron() }) { Store.markOnboarded(false) }
+                SettingsRow(3, 5, tr("Website"), value = "journal.mahiro.uk", trailing = { Out() }) { openLink(context, SITE) }
+                SettingsRow(4, 5, "GitHub", value = tr("Source code"), trailing = { Out() }) { openLink(context, REPO) }
             }
         }
         item(key = "sources") { SectionTitle(tr("Sources")) }

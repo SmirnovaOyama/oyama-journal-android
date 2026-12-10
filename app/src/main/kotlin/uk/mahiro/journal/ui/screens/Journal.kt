@@ -54,6 +54,18 @@ import uk.mahiro.journal.core.Session
 import uk.mahiro.journal.core.SessionMeta
 import uk.mahiro.journal.core.VERDICT
 import uk.mahiro.journal.core.chartDoses
+import uk.mahiro.journal.core.leadSubstances
+import uk.mahiro.journal.core.Detail
+import uk.mahiro.journal.core.Store
+import uk.mahiro.journal.core.amountText
+import uk.mahiro.journal.core.clockSpan
+import uk.mahiro.journal.core.convertAmount
+import uk.mahiro.journal.core.countedText
+import uk.mahiro.journal.core.fmtDose
+import uk.mahiro.journal.core.formatMinutes
+import uk.mahiro.journal.core.peopleOf
+import uk.mahiro.journal.core.takenBy
+import uk.mahiro.journal.core.unitText
 import uk.mahiro.journal.core.clockOf
 import uk.mahiro.journal.core.dayLabel
 import uk.mahiro.journal.core.doseText
@@ -73,6 +85,7 @@ import uk.mahiro.journal.ui.Block
 import uk.mahiro.journal.ui.Btn
 import uk.mahiro.journal.ui.BtnKind
 import uk.mahiro.journal.ui.Chip
+import uk.mahiro.journal.ui.IconBtn
 import uk.mahiro.journal.ui.Field
 import uk.mahiro.journal.ui.Footnote
 import uk.mahiro.journal.ui.Glyph
@@ -156,6 +169,8 @@ fun JournalScreen() {
 
     Page(
         title = tr("Journal"),
+        // The safer-use guides are a tap from the journal, whatever it holds.
+        actions = { IconBtn("shield", tr("Safer use")) { nav.push(Screen.Guide()) } },
         arrive = tab,
         subtitle = if (sessions.isEmpty()) null else if (sessions.size == 1) tr("1 session") else tr("{0} sessions", sessions.size),
         state = state,
@@ -231,8 +246,8 @@ fun JournalScreen() {
             Empty("notebook", tr("No doses logged yet"), tr("Log what you take and when. You’ll be warned if you redose too soon or take things that don’t mix."))
         }
         if (live != null && details != null) {
-            val doses = chartDoses(live, details)
-            val known = substancesOf(live).filter { it in Catalogue.byId }
+            val doses = chartDoses(live, details, peopleOf(live).first())
+            val known = leadSubstances(live).filter { it in Catalogue.byId }
             item(key = "current") { SectionTitle(tr("Current"), Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) }
             item(key = "live") {
                 Block(Modifier.animateItem(fadeOutSpec = null, placementSpec = null), index = 0, count = 2) {
@@ -251,16 +266,21 @@ fun JournalScreen() {
             }
             item(key = "live-help") {
                 Column(Modifier.animateItem(fadeOutSpec = null, placementSpec = null).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    val rows = if (known.isEmpty()) 1 else 2
+                    val rows = if (known.isEmpty()) 2 else 3
                     if (known.isNotEmpty()) Segment(0, rows, onClick = { nav.show(Screen.Mix(known)) }, leading = {
                         // One thing laid over another: the session's own colours, or its one colour and something not yet named.
-                        val hues = substancesOf(live).map { Journal.color(it) }.distinct()
+                        val hues = leadSubstances(live).map { Journal.color(it) }.distinct()
                         SessionMark(if (hues.size > 1) hues else hues + m.outline, 28.dp)
                     }, trailing = { Chevron() }) {
                         T(tr("See the risks of mixing with {0}", sessionName(live)))
                     }
-                    Segment(rows - 1, rows, onClick = { nav.push(Screen.Emergency) }, leading = { Glyph("lifebuoy", 28.dp, m.primary, stroke = 1.6f) }, trailing = { Chevron() }) {
+                    Segment(rows - 2, rows, onClick = { nav.push(Screen.Emergency) }, leading = { Glyph("lifebuoy", 28.dp, m.primary, stroke = 1.6f) }, trailing = { Chevron() }) {
                         T(tr("If something goes wrong: what to do until help arrives"))
+                    }
+                    // And what to keep in mind meanwhile: the guide for what was taken, where there is one.
+                    val guide = guideFor(leadSubstances(live).mapNotNull { details[it]?.category })
+                    Segment(rows - 1, rows, onClick = { nav.push(Screen.Guide(guide?.first)) }, leading = { Glyph("shield", 28.dp, m.primary, stroke = 1.6f) }, trailing = { Chevron() }) {
+                        T(if (guide == null) tr("Safer-use guides") else tr("Safer use: {0}", tr(guide.second)))
                     }
                 }
             }
@@ -269,7 +289,7 @@ fun JournalScreen() {
             item(key = "past") { SectionTitle(tr(if (live != null) "Previous" else "Sessions"), Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) }
             itemsIndexed(past, key = { _, s -> "session-" + s.id }) { k, s ->
                 val meta = Journal.data.meta[s.id]
-                val lead = substancesOf(s).firstOrNull { it in Catalogue.byId }
+                val lead = leadSubstances(s).firstOrNull { it in Catalogue.byId }
                 Segment(
                     k, past.size,
                     modifier = Modifier.animateItem(fadeOutSpec = null, placementSpec = null),
@@ -293,7 +313,64 @@ fun JournalScreen() {
 }
 
 private fun doseLine(i: Ingestion): String =
-    listOfNotNull(doseText(i.dose, i.unit, i.estimate), i.route.takeIf { it.isNotEmpty() }?.let { roaName(it) }).joinToString(" · ")
+    listOfNotNull(amountText(i), countedText(i), i.route.takeIf { it.isNotEmpty() }?.let { roaName(it) }).joinToString(" · ")
+
+/** What's said under a dose: its amount and route, how full the stomach was, and its note. */
+private fun doseSays(i: Ingestion): String = listOfNotNull(
+    doseLine(i),
+    i.stomach?.takeIf { i.route == "Oral" }?.let { STOMACH_WORDS[it] }?.let { tr("Stomach: {0}", tr(it).lowercase()) },
+    i.note,
+).joinToString("\n")
+
+/** When a dose was taken, as the reader chose to have it said: by the clock, how long ago,
+ *  how long after the session's first dose, or how long after the dose before it. */
+private fun timeOf(i: Ingestion, before: Ingestion?, start: Long, now: Long): String = when (Store.timeShow) {
+    "ago" -> tr("{0} ago", since(i.t, now))
+    "start" -> if (i.t <= start) clockSpan(i) else "+" + formatMinutes(((i.t - start) / 60_000.0).coerceAtLeast(1.0))
+    "apart" -> if (before == null) clockSpan(i) else "+" + formatMinutes(((i.t - before.t) / 60_000.0).coerceAtLeast(1.0))
+    else -> clockSpan(i)
+}
+
+/** Each substance taken more than once, added up: "MDMA 180 mg". Only where its doses share a unit, or convert to one. */
+private fun totalsOf(doses: List<Ingestion>): List<Pair<Ingestion, String>> = doses.groupBy { it.substance }.values.mapNotNull { own ->
+    val measured = own.filter { it.dose != null }
+    if (measured.size < 2) return@mapNotNull null
+    val unit = measured.first().unit
+    val parts = measured.map { convertAmount(it.dose!!, it.unit, unit) ?: return@mapNotNull null }
+    measured.first() to "${if (measured.any { it.estimate }) "~" else ""}${fmtDose(parts.sum())} ${unitText(unit)}"
+}
+
+private val TIME_SHOWN = listOf("clock" to "Clock", "ago" to "Ago", "start" to "From start", "apart" to "Apart")
+
+/** One person's doses in a session, a row each, and under them what each substance comes to. */
+private fun androidx.compose.foundation.lazy.LazyListScope.doseRows(s: Session, who: String?, now: Long, onOpen: (Ingestion) -> Unit) {
+    val taken = s.ingestions.takenBy(who).sortedBy { it.time }
+    val totals = totalsOf(taken)
+    val rows = taken.size + if (totals.isEmpty()) 0 else 1
+    itemsIndexed(taken, key = { _, i -> "dose-" + i.id }) { k, i ->
+        Segment(
+            k, rows,
+            modifier = Modifier.animateItem(fadeOutSpec = null, placementSpec = null),
+            onClick = { onOpen(i) },
+            leading = if (i.substance in Catalogue.byId) ({ Molecule(i.substance, 40.dp) }) else null,
+            supporting = { T(doseSays(i), Type.sm) },
+            trailing = { T(timeOf(i, taken.getOrNull(k - 1), s.start, now), Type.caption.tabular, m.onSurfaceVariant) },
+        ) { T(nameOf(i)) }
+    }
+    if (totals.isNotEmpty()) item(key = "totals-" + (who ?: "")) {
+        Segment(rows - 1, rows, Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                T(tr("In all"), Type.caption, m.onSurfaceVariant)
+                for ((i, total) in totals) Row(verticalAlignment = Alignment.CenterVertically) {
+                    KeySquare(Journal.color(i.substance))
+                    Spacer(Modifier.width(8.dp))
+                    T(nameOf(i), Type.sm, modifier = Modifier.weight(1f))
+                    T(total, Type.smStrong.tabular)
+                }
+            }
+        }
+    }
+}
 
 @Composable
 fun SessionScreen(id: String) {
@@ -311,7 +388,8 @@ fun SessionScreen(id: String) {
     val meta = Journal.data.meta[s.id] ?: SessionMeta()
     val ids = substancesOf(s)
     val details = detailsOf(ids)
-    val known = ids.mapNotNull { Catalogue.byId[it] }
+    // Combinations are one person's: what the reader took, not what was taken around them.
+    val known = leadSubstances(s).mapNotNull { Catalogue.byId[it] }
     val over = details != null && sessionOver(s, details, now)
     var asking by remember { mutableStateOf(false) }
     val palette = c
@@ -319,14 +397,20 @@ fun SessionScreen(id: String) {
     // What's typed is kept as it's typed, and written once the typing stops or the page is left.
     var title by rememberSaveable(s.id) { mutableStateOf(meta.title ?: "") }
     var note by rememberSaveable(s.id) { mutableStateOf(meta.note ?: "") }
+    var place by rememberSaveable(s.id) { mutableStateOf(meta.place ?: "") }
     val keep = {
         val t = title.trim().ifEmpty { null }
         val n = note.trim().ifEmpty { null }
+        val p = place.trim().ifEmpty { null }
         val had = Journal.data.meta[s.id] ?: SessionMeta()
-        if (had.title != t || had.note != n) Journal.setMeta(s.id) { it.copy(title = t, note = n) }
+        // A place written anew is the reader's own words: coordinates a file brought with the old one go.
+        if (had.title != t || had.note != n || had.place != p) Journal.setMeta(s.id) { it.copy(title = t, note = n, place = p, lat = it.lat.takeIf { had.place == p }, lon = it.lon.takeIf { had.place == p }) }
     }
     val keepNow by rememberUpdatedState(keep)
-    LaunchedEffect(title, note) {
+    // Whose doses these are: the reader's first, where they took any; then anyone else's, each kept apart.
+    val people = peopleOf(s)
+    val lead = people.first()
+    LaunchedEffect(title, note, place) {
         delay(600)
         keepNow()
     }
@@ -348,9 +432,10 @@ fun SessionScreen(id: String) {
         // and be moved down a moment later, when the chart arrives above them.
         if (details == null) return@Page
         run {
-            val doses = chartDoses(s, details)
+            val doses = chartDoses(s, details, lead)
             item(key = "chart") {
                 Block {
+                    if (lead != null) T(lead, Type.caption, m.onSurfaceVariant, Modifier.padding(bottom = 8.dp))
                     SessionChart(doses, if (over) null else now, tall = true, marks = feelsOf(s))
                     if (!over) WhereEach(doses, now, Modifier.padding(top = 12.dp))
                     Footnote(tr("Curve height shows strength relative to the peak. Times are estimates based on typical durations and may differ for you."), Modifier.padding(top = 12.dp))
@@ -370,21 +455,33 @@ fun SessionScreen(id: String) {
             }
         }
         item(key = "doses") {
-            SectionTitle(tr("Doses")) {
+            SectionTitle(if (lead == null) tr("Doses") else tr("{0}’s doses", lead)) {
                 // Only while a dose taken now would still be part of this night.
                 if (now - s.end <= SESSION_GAP) Btn(tr("Add"), kind = BtnKind.Text, icon = "plus") { nav.push(Screen.Log(join = true)) }
             }
         }
-        val taken = s.ingestions.sortedBy { it.time }
-        itemsIndexed(taken, key = { _, i -> "dose-" + i.id }) { k, i ->
-            Segment(
-                k, taken.size,
-                modifier = Modifier.animateItem(fadeOutSpec = null, placementSpec = null),
-                onClick = { nav.push(Screen.Log(edit = i.id)) },
-                leading = if (i.substance in Catalogue.byId) ({ Molecule(i.substance, 40.dp) }) else null,
-                supporting = { T(listOfNotNull(doseLine(i), i.note).joinToString("\n"), Type.sm) },
-                trailing = { T(clockOf(i.t), Type.caption.tabular, m.onSurfaceVariant) },
-            ) { T(nameOf(i)) }
+        // With more than one dose, how each is timed is the reader's to choose.
+        if (s.ingestions.size > 1) item(key = "time-shown") {
+            FlowRow(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((id, label) in TIME_SHOWN) Chip(tr(label), on = Store.timeShow == id) { Store.chooseTimeShow(id) }
+            }
+        }
+        doseRows(s, lead, now) { nav.push(Screen.Log(edit = it.id)) }
+        // Anyone else whose doses were logged that night: theirs to read, with a chart of their own.
+        for (other in people.drop(1)) {
+            item(key = "person-$other") {
+                Column {
+                    SectionTitle(tr("{0}’s doses", other ?: ""))
+                    Block(index = 0, count = 2) {
+                        SessionChart(chartDoses(s, details, other), if (over) null else now)
+                        if (!over) WhereEach(chartDoses(s, details, other), now, Modifier.padding(top = 12.dp))
+                    }
+                }
+            }
+            doseRows(s, other, now) { nav.push(Screen.Log(edit = it.id)) }
+        }
+        if (people.size > 1) item(key = "apart") {
+            Footnote(tr("Other people’s doses are kept apart from yours: they don’t count toward your tolerance, limits or totals."), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         }
         if (Features.on("feelings")) item(key = "feelings") { Feelings(s, live = !over) }
         // The session going on, shared with someone trusted.
@@ -399,6 +496,7 @@ fun SessionScreen(id: String) {
                     Footnote(tr("Shulgin scale: − is nothing, ++++ is the strongest."))
                     Field(note, { note = it }, tr("Notes"), Modifier.fillMaxWidth().padding(top = 16.dp), placeholder = tr("What happened, how it felt, what you’d do differently…"), singleLine = false, minLines = 3)
                     Field(title, { title = it }, tr("Session name"), Modifier.fillMaxWidth().padding(top = 12.dp), placeholder = tr("Name this session"))
+                    Field(place, { place = it }, tr("Place"), Modifier.fillMaxWidth().padding(top = 12.dp), placeholder = tr("Where you were"))
                 }
             }
         }

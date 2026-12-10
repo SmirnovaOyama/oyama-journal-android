@@ -50,6 +50,10 @@ import uk.mahiro.journal.core.DAY
 import uk.mahiro.journal.core.Detail
 import uk.mahiro.journal.core.Ingestion
 import uk.mahiro.journal.core.Journal
+import uk.mahiro.journal.core.STOMACHS
+import uk.mahiro.journal.core.formatMinutes
+import uk.mahiro.journal.core.fmtDose
+import uk.mahiro.journal.core.takenBy
 import uk.mahiro.journal.core.SESSION_GAP
 import uk.mahiro.journal.core.Store
 import uk.mahiro.journal.core.clockOf
@@ -108,6 +112,9 @@ import uk.mahiro.journal.ui.tabular
 import java.util.Calendar
 import java.util.TimeZone
 import kotlin.math.abs
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import uk.mahiro.journal.core.courseFor
 
 /* Logging a dose, or changing one: what, how, how much and when. What the
    journal already holds is read as it's filled in, and anything worth
@@ -117,6 +124,15 @@ private val ROUTES = listOf("Oral", "Sublingual", "Insufflated", "Smoked", "Vapo
 private val UNITS = listOf("mg", "μg", "g", "mL", "tabs", "drinks", "puffs")
 private val MASS = Regex("^(g|mg|μg|µg)$")
 private val AMOUNT = Regex("^\\d*[.,]?\\d*$")
+private fun decimal(s: String) = s.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
+
+/** How full a stomach was, in the form's words. */
+/** The same on a chip, where the five must stand on one line: a quarter and a half as figures. */
+private val STOMACH_SHORT = mapOf("quarter" to "¼", "half" to "½")
+/** How long a dose can be said to have taken, at a tap; any other length is given by the clock. */
+private val SPANS = listOf(15.0, 30.0, 60.0, 120.0)
+
+internal val STOMACH_WORDS = mapOf("empty" to "Empty", "quarter" to "A quarter full", "half" to "Half full", "full" to "Full", "very full" to "Very full")
 
 /** When a dose was taken, as the form says it: Now, Today 21:30, Yesterday 23:10, or the day. */
 private fun whenLabel(t: Long, now: Long, following: Boolean): String {
@@ -142,7 +158,7 @@ fun LogScreen(args: Screen.Log) {
     var custom by rememberSaveable { mutableStateOf(editing?.takeIf { it.substance !in Catalogue.byId }?.let { it.name.ifEmpty { it.substance } } ?: "") }
     var q by rememberSaveable { mutableStateOf("") }
     var route by rememberSaveable { mutableStateOf(editing?.route ?: args.route ?: "") }
-    var amount by rememberSaveable { mutableStateOf((editing?.dose ?: args.dose)?.let { num(it) } ?: "") }
+    var amount by rememberSaveable { mutableStateOf((editing?.let { if (it.per != null && Person.unit(it.per) != null) it.count else it.dose } ?: args.dose)?.let { num(it) } ?: "") }
     var unit by rememberSaveable { mutableStateOf(editing?.unit ?: args.unit ?: "") }
     var estimate by rememberSaveable { mutableStateOf(editing?.estimate ?: false) }
     // Until a time is chosen, a new dose is taken now, whenever the button is pressed.
@@ -150,9 +166,22 @@ fun LogScreen(args: Screen.Log) {
     val time = chosen ?: now
     var note by rememberSaveable { mutableStateOf(editing?.note ?: "") }
     var fresh by rememberSaveable { mutableStateOf(if (editing != null) editing.fresh == true else !args.join) }
-    var pickingTime by remember { mutableStateOf(false) }
+    // "start" or "end": which of the two times the clock is choosing.
+    var pickingTime by remember { mutableStateOf<String?>(null) }
     var pickingDay by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
+    // When the last of it was taken, for a dose that took a while.
+    var end by rememberSaveable { mutableStateOf(editing?.end?.toLong()) }
+    var spread by rememberSaveable { mutableStateOf(editing?.sd?.takeIf { editing.per == null }?.let { num(it) } ?: "") }
+    // A unit of the reader's own the amount is counted in: the amount typed is then so many of it.
+    var per by rememberSaveable { mutableStateOf(editing?.per?.takeIf { Person.unit(it) != null }) }
+    var stomach by rememberSaveable { mutableStateOf(editing?.stomach) }
+    // "" is the reader; anyone else by the name they're logged under.
+    var who by rememberSaveable { mutableStateOf(editing?.who ?: "") }
+    var naming by rememberSaveable { mutableStateOf(false) }
+    var purity by rememberSaveable { mutableStateOf("") }
+    var impure by rememberSaveable { mutableStateOf(false) }
+    val taker = who.trim().ifEmpty { null }
 
     val entry = substance?.let { Catalogue.byId[it] }
     // What this dose is logged under: the catalogue's id, or the name as typed.
@@ -180,11 +209,15 @@ fun LogScreen(args: Screen.Log) {
             route = routes[0]
             return@LaunchedEffect
         }
-        if (unit.isEmpty()) unit = detail?.doseRows?.firstOrNull { it.roa == route }?.unit?.takeIf { it.isNotEmpty() } ?: "mg"
+        if (unit.isEmpty()) unit = detail?.doseRows?.firstOrNull { it.roa == route }?.unit?.takeIf { it.isNotEmpty() } ?: Person.substance(custom)?.unit ?: "mg"
     }
 
-    val dose = amount.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
-    val doseOk = amount.isBlank() || dose != null
+    // What was typed: an amount, or so many of a unit of the reader's own, which comes to an amount.
+    val typed = decimal(amount)
+    val own = Person.unit(per)?.takeIf { it.substance == key }
+    val dose = if (own == null) typed else if (typed != null && own.each != null) typed * own.each else null
+    val doseOk = amount.isBlank() || typed != null
+    val give = decimal(spread)?.takeIf { it > 0 }
     val weight = Store.weightKg
     val inRowUnit = if (row != null && dose != null) convertAmount(dose, unit, row.unit, weight) else null
     val perKg = if (weight != null && dose != null && dose > 0 && MASS.matches(unit.substringBefore('/').trim()) && !isPerKg(unit)) {
@@ -200,9 +233,24 @@ fun LogScreen(args: Screen.Log) {
     val around = remember(all, time / 60_000, editing?.id) { recentTo(all, time, editing?.id) }
     // And what reaches further back than a day: the medicines taken every day, and whatever may still be at work.
     val older = remember(all, time / 3_600_000, editing?.id) { if (Features.on("lingering")) olderThanDay(all, time, editing?.id) else emptyList() }
-    val others = detailsOf(((joins?.let { substancesOf(it) } ?: emptyList()) + around.map { it.substance } + older + Person.medicines.map { it.first }).distinct().filter { it in Catalogue.byId })
+    val others = detailsOf(((joins?.let { substancesOf(it) } ?: emptyList()) + around.map { it.substance } + older + Person.medicines.map { it.first } + Person.habits).distinct().filter { it in Catalogue.byId })
     val joinsOver = joins != null && others != null && sessionOver(joins, others, time)
-    val warnings = if (key.isEmpty() || loading) emptyList() else logWarnings(key, entry, detail, dose, unit, time, editing?.id, others ?: emptyMap())
+    val warnings = if (key.isEmpty() || loading) emptyList() else logWarnings(key, entry, detail, dose, unit, time, editing?.id, others ?: emptyMap(), taker)
+    // What this person took of it before, by this route: an amount is one tap away.
+    val before = remember(all, key, route, taker) {
+        all.takenBy(taker).filter { it.substance == key && it.route == route && it.dose != null && it.per == null && it.id != editing?.id }
+            .sortedByDescending { it.time }.map { it.dose!! to it.unit }.distinct().take(4)
+    }
+    val mine = if (key.isEmpty()) emptyList() else Person.unitsFor(key, route)
+    /** Taken over so many minutes from its start, or (null) all at once. A dose still open-ended as "now" is pinned to this moment. */
+    fun over(minutes: Double?) {
+        end = if (minutes == null) null else (chosen ?: System.currentTimeMillis().also { chosen = it }) + (minutes * 60_000).toLong()
+    }
+    /** A new start: the end keeps its distance from it. */
+    fun startAt(next: Long?) {
+        if (next != null) end = end?.let { it + (next - time) }
+        chosen = next
+    }
     val ready = key.isNotEmpty() && !loading && doseOk && route.isNotEmpty()
     val palette = c
 
@@ -214,10 +262,17 @@ fun LogScreen(args: Screen.Log) {
             route = route,
             dose = dose,
             unit = unit,
-            estimate = estimate && dose != null,
+            estimate = (estimate || own?.estimate == true) && dose != null,
             time = (chosen ?: System.currentTimeMillis()).toDouble(),
             note = note.trim().ifEmpty { null },
             fresh = if (joins != null && fresh) true else null,
+            end = end?.takeIf { it > (chosen ?: System.currentTimeMillis()) }?.toDouble(),
+            // How far off it may be: as typed, or what the unit's own give-or-take comes to.
+            sd = if (dose == null) null else if (own != null) own.sd?.takeIf { it > 0 }?.let { it * typed!! } else give.takeIf { estimate },
+            who = taker,
+            count = typed.takeIf { own != null },
+            per = own?.id,
+            stomach = stomach.takeIf { route == "Oral" },
         )
         if (editing != null) Journal.update(i) else Journal.add(i)
         // Back to where the journal is: the page it was opened from, or the journal itself.
@@ -249,7 +304,10 @@ fun LogScreen(args: Screen.Log) {
                         route = ""
                         unit = ""
                     }
-                    custom.isNotBlank() -> Segment(0, 1, onClick = { custom = "" }, supporting = { T(tr("Not in the catalogue"), Type.sm) }, trailing = { T(tr("Change"), Type.label, m.primary) }) { T(custom) }
+                    custom.isNotBlank() -> {
+                        Segment(0, 1, onClick = { custom = "" }, supporting = { T(Person.substance(custom)?.says?.takeIf { it.isNotBlank() } ?: tr("Not in the catalogue"), Type.sm) }, trailing = { T(tr("Change"), Type.label, m.primary) }) { T(custom) }
+                        Btn(tr(if (Person.substance(custom) == null) "Describe it" else "Edit its description"), Modifier.padding(top = 4.dp), BtnKind.Text) { nav.push(Screen.OwnSubstance(custom.trim())) }
+                    }
                     else -> SearchField(q, { q = it }, tr("Name or street name"))
                 }
             }
@@ -286,6 +344,16 @@ fun LogScreen(args: Screen.Log) {
                     }
                 }
             }
+            // What the reader has described themself: by name as it's typed, or all of it before anything is.
+            val described = Person.substances.filter { q.isBlank() || it.name.contains(q.trim(), ignoreCase = true) }.take(4)
+            described.forEachIndexed { k, o ->
+                item(key = "own-" + o.name) {
+                    Segment(k, described.size, Modifier.animateItem(fadeOutSpec = null, placementSpec = null).padding(top = if (k == 0) 8.dp else 0.dp), onClick = {
+                        custom = o.name
+                        q = ""
+                    }, supporting = { T(o.says.ifBlank { tr("Described by you") }, Type.sm, maxLines = 1) }) { T(o.name) }
+                }
+            }
             if (q.isNotBlank()) item(key = "as-written") {
                 Segment(rows - 1, rows, Modifier.animateItem(fadeOutSpec = null, placementSpec = null), onClick = {
                     custom = q.trim()
@@ -305,9 +373,9 @@ fun LogScreen(args: Screen.Log) {
             }
         }
         // What was written the last night this was taken, shown before it's taken again.
-        val last = if (editing == null && Features.on("lastTime")) lastTime(Journal.data, key, time) else null
+        val last = if (editing == null && taker == null && Features.on("lastTime")) lastTime(Journal.data, key, time) else null
         if (last != null) item(key = "last-time") { LastTimeNote(last, Modifier.animateItem(fadeOutSpec = null, placementSpec = null).padding(top = 12.dp)) { nav.push(Screen.Session(last.session.id)) } }
-        if (editing == null && key.isNotEmpty() && Features.on("limits") && Person.limit(key) == null) item(key = "set-limit") {
+        if (editing == null && taker == null && key.isNotEmpty() && Features.on("limits") && Person.limit(key) == null) item(key = "set-limit") {
             Btn(tr("Set a limit for {0}", entry?.let { nameOf(it) } ?: key), kind = BtnKind.Text, modifier = Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) { nav.push(Screen.History(key)) }
         }
         item(key = "route") {
@@ -317,6 +385,7 @@ fun LogScreen(args: Screen.Log) {
                     for (r in routes ?: emptyList()) Chip(roaName(r), on = r == route) {
                         // Another route is dosed in its own unit; an amount already typed keeps the one it was typed in.
                         if (r != route && amount.isBlank()) unit = ""
+                        if (r != route) per = null
                         route = r
                     }
                 }
@@ -330,12 +399,20 @@ fun LogScreen(args: Screen.Log) {
                     Field(
                         amount, { typed -> if (AMOUNT.matches(typed)) amount = typed }, tr("Amount"), Modifier.fillMaxWidth(),
                         placeholder = tr("Optional"),
-                        suffix = unit.takeIf { it.isNotEmpty() }?.let { unitText(it) },
+                        suffix = own?.word(typed ?: 2.0) ?: unit.takeIf { it.isNotEmpty() }?.let { unitText(it) },
                         keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         bare = true,
                     )
                     // Where the amount falls on this route's scale. The rail sets the amount as well as showing it.
-                    if (row?.segments != null) AmountRail(
+                    // Counted in a unit of one's own, the amount is said under the count, and the scale only shows it.
+                    if (own != null) T(
+                        if (own.each == null) tr("How much is in one isn’t known, so the amount is left unknown.")
+                        else if (dose == null) tr("{0} {1} in each", fmtDose(own.each), unitText(own.of))
+                        else tr("{0} {1} in all, {2} in each", fmtDose(dose), unitText(own.of), fmtDose(own.each)),
+                        Type.caption.tabular, m.onSurfaceVariant, Modifier.padding(top = 4.dp),
+                    )
+                    if (row?.segments != null && own != null) AmountRail(row, inRowUnit, Modifier.padding(top = 12.dp), sugar = detail?.id == "glucose" || detail?.id == "sugar", quiet = true)
+                    else if (row?.segments != null) AmountRail(
                         row, inRowUnit, Modifier.padding(top = 12.dp),
                         sugar = detail?.id == "glucose" || detail?.id == "sugar",
                     ) { picked ->
@@ -356,23 +433,64 @@ fun LogScreen(args: Screen.Log) {
                     if (row != null && isPerKg(row.unit) && weight == null) {
                         Footnote(tr("Doses for this are per kilogram. With your body weight set in Settings, you can see how this amount compares."), Modifier.padding(top = 8.dp))
                     }
+                    if (before.isNotEmpty() && own == null) {
+                        T(tr("Taken before"), Type.caption, m.onSurfaceVariant, Modifier.padding(top = 12.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for ((d, u) in before) Chip("${fmtDose(d)} ${unitText(u)}", on = typed == d && unit == u) {
+                                focus.clearFocus()
+                                amount = num(d)
+                                unit = u
+                            }
+                        }
+                    }
                     T(tr("Unit"), Type.caption, m.onSurfaceVariant, Modifier.padding(top = 12.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (u in (listOfNotNull(row?.unit?.takeIf { it.isNotEmpty() }) + UNITS + listOfNotNull(unit.takeIf { it.isNotEmpty() })).distinct()) {
+                        // Units of the reader's own lead: one of them chosen, the amount is a count of it.
+                        for (u in mine) Chip(listOfNotNull(u.label.ifBlank { u.unit }, u.each?.let { "${fmtDose(it)} ${unitText(u.of)}" }).joinToString(" · "), on = own?.id == u.id) {
+                            if (own?.id == u.id) per = null else {
+                                per = u.id
+                                unit = u.of
+                                amount = ""
+                            }
+                        }
+                        if (own == null) for (u in (listOfNotNull(row?.unit?.takeIf { it.isNotEmpty() }) + UNITS + listOfNotNull(unit.takeIf { it.isNotEmpty() })).distinct()) {
                             Chip(unitText(u), on = u == unit) { unit = u }
                         }
                     }
+                    // Beside the units: one of the reader's own to make, and what to weigh of something that isn't pure.
+                    FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AssistChip(onClick = { nav.push(Screen.OwnUnit(substance = key, name = entry?.name ?: custom.trim(), route = route)) }, label = { T(tr("A unit of your own"), Type.label) }, leadingIcon = { Glyph("plus", 18.dp) })
+                        if (own == null && MASS.matches(unit)) AssistChip(onClick = { impure = !impure }, label = { T(tr("It isn’t pure"), Type.label) }, leadingIcon = { Glyph("labs", 18.dp) })
+                    }
+                    // What to weigh out of something that's only partly the substance, to get the amount typed.
+                    uk.mahiro.journal.ui.Disclosure(impure && own == null && MASS.matches(unit)) {
+                        Column {
+                            Field(purity, { t -> if (AMOUNT.matches(t)) purity = t }, tr("Purity"), Modifier.fillMaxWidth(), placeholder = tr("How pure it is"), suffix = "%", keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal), bare = true)
+                            val pct = decimal(purity)?.takeIf { it > 0 && it <= 100 }
+                            if (pct != null && dose != null && dose > 0) T(
+                                tr("To take {0} {2}, weigh out {1} {2} of it.", fmtAmount(dose), fmtAmount(dose * 100 / pct), unitText(unit)),
+                                Type.caption.tabular, m.onSurfaceVariant, Modifier.padding(top = 4.dp),
+                            )
+                        }
+                    }
                 }
-                Segment(1, 2, onClick = { estimate = !estimate }, supporting = { T(tr("The amount is a guess"), Type.sm) }, trailing = { Toggle(estimate) { estimate = it } }) { T(tr("Estimate")) }
+                Segment(1, 2, onClick = { estimate = !estimate }, supporting = { T(tr("The amount is a guess"), Type.sm) }, trailing = { Toggle(estimate || own?.estimate == true) { estimate = it } }) { T(tr("Estimate")) }
+                // How far off the guess may be, either way: 100±20 mg.
+                uk.mahiro.journal.ui.Disclosure(estimate && own == null && dose != null) {
+                    Block(Modifier.padding(top = 2.dp)) {
+                        Field(spread, { t -> if (AMOUNT.matches(t)) spread = t }, tr("Give or take"), Modifier.fillMaxWidth(), placeholder = tr("Give or take (optional)"), suffix = unit.takeIf { it.isNotEmpty() }?.let { "± " + unitText(it) }, keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal), bare = true)
+                    }
+                }
             }
         }
         item(key = "when") {
             Column {
                 SectionTitle(tr("Taken at"))
-                Block(index = 0, count = if (joins != null) 2 else 1) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                val rows = if (joins != null) 3 else 2
+                Block(index = 0, count = rows) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AssistChip(
-                            onClick = { pickingTime = true },
+                            onClick = { pickingTime = "start" },
                             label = { T(whenLabel(time, now, chosen == null), Type.label.tabular) },
                             leadingIcon = { Glyph("clock", 18.dp) },
                         )
@@ -383,7 +501,7 @@ fun LogScreen(args: Screen.Log) {
                 if (joins != null) {
                     val name = Journal.data.meta[joins.id]?.title?.takeIf { it.isNotBlank() } ?: sessionName(joins)
                     Segment(
-                        1, 2,
+                        1, rows,
                         onClick = { fresh = !fresh },
                         supporting = {
                             T(
@@ -395,6 +513,80 @@ fun LogScreen(args: Screen.Log) {
                         trailing = { Toggle(fresh) { fresh = it } },
                     ) { T(tr("Start a new session")) }
                 }
+                // A drink sipped, a joint passed round: taken from then until later, and drawn so.
+                val until = end
+                val took = until?.let { ((it - time) / 60_000.0).coerceAtLeast(1.0) }
+                Segment(
+                    rows - 1, rows,
+                    onClick = { over(if (until == null) 30.0 else null) },
+                    supporting = {
+                        T(if (until == null || took == null) tr("A drink sipped, a joint passed round") else tr("{0} to {1}, {2}", clockOf(time), clockOf(until), formatMinutes(took)), Type.sm.tabular)
+                    },
+                    trailing = { Toggle(until != null) { over(if (it) 30.0 else null) } },
+                ) { T(tr("Taken over a while")) }
+                uk.mahiro.journal.ui.Disclosure(until != null) {
+                    Block(Modifier.padding(top = 2.dp)) {
+                        // How long, at a tap; or when it ended by the clock, where none of them is it.
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            T(tr("How long it took"), Type.caption, m.onSurfaceVariant, Modifier.weight(1f))
+                            AssistChip(
+                                onClick = { pickingTime = "end" },
+                                label = { T(if (until == null) tr("Finished at") else tr("Until {0}", clockOf(until)), Type.label.tabular) },
+                                leadingIcon = { Glyph("clock", 18.dp) },
+                            )
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (d in SPANS) Chip(formatMinutes(d), on = took != null && abs(took - d) < 0.5) { over(d) }
+                        }
+                    }
+                }
+            }
+        }
+        if (route == "Oral") item(key = "stomach") {
+            Column(Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) {
+                SectionTitle(tr("Stomach"))
+                Block {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for ((id, _) in STOMACHS) {
+                            val said = tr(STOMACH_WORDS.getValue(id))
+                            Chip(STOMACH_SHORT[id] ?: said, on = stomach == id, modifier = Modifier.semantics { contentDescription = said }) { stomach = if (stomach == id) null else id }
+                        }
+                    }
+                    // What that does to this dose: when it's first felt, where the substance's timing is known.
+                    val wait = STOMACHS.firstOrNull { it.first == stomach }?.second ?: 0.0
+                    val first = courseFor(detail?.durationRows, route)?.course?.takeIf { !it.fromHalfLife && it.firstEffects > 0 }
+                        ?.let { clockOf(time + ((it.firstEffects + wait) * 60_000).toLong()) }
+                    val line = when {
+                        stomach == null -> tr("Food delays what’s swallowed. Say how full your stomach is, and the curve waits with it.")
+                        wait <= 0 -> if (first != null) tr("On an empty stomach it’s felt soonest: around {0}.", first) else tr("On an empty stomach it’s felt soonest.")
+                        first != null -> tr("{0}: first felt around {1}, about {2} later than on an empty stomach. Waiting is safer than taking more.", tr(STOMACH_WORDS.getValue(stomach!!)), first, formatMinutes(wait))
+                        else -> tr("After a meal, something swallowed can take about {0} longer to be felt. Waiting is safer than taking more.", formatMinutes(wait))
+                    }
+                    T(line, Type.caption.tabular, m.onSurfaceVariant, Modifier.padding(top = 8.dp))
+                }
+            }
+        }
+        item(key = "who") {
+            Column {
+                SectionTitle(tr("Taken by"))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Chip(tr("Me"), on = taker == null && !naming) {
+                        who = ""
+                        naming = false
+                    }
+                    for (p in (Journal.people + listOfNotNull(taker)).distinct().take(6)) Chip(p, on = taker == p && !naming) {
+                        who = p
+                        naming = false
+                    }
+                    Chip(tr("Someone else"), on = naming) {
+                        naming = !naming
+                        if (naming) who = ""
+                    }
+                }
+                uk.mahiro.journal.ui.Disclosure(naming) {
+                    Block(Modifier.padding(top = 8.dp)) { Field(who, { who = it }, tr("Their name"), Modifier.fillMaxWidth(), placeholder = tr("A name or a nickname"), bare = true) }
+                }
+                if (taker != null) Footnote(tr("{0}’s doses are kept apart from yours. They don’t count toward your tolerance, limits or totals, and the warnings here are about what {0} took.", taker), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             }
         }
         item(key = "note") {
@@ -405,29 +597,45 @@ fun LogScreen(args: Screen.Log) {
         }
     }
 
-    if (pickingTime) {
-        val at = Calendar.getInstance().apply { timeInMillis = time }
+    if (pickingTime != null) {
+        val ending = pickingTime == "end"
+        val at = Calendar.getInstance().apply { timeInMillis = if (ending) end ?: maxOf(time, now) else time }
         val clock = rememberTimePickerState(initialHour = at.get(Calendar.HOUR_OF_DAY), initialMinute = at.get(Calendar.MINUTE), is24Hour = true)
         TimePickerDialog(
-            onDismissRequest = { pickingTime = false },
-            title = { T(tr("Taken at"), Type.label, m.onSurfaceVariant) },
+            onDismissRequest = { pickingTime = null },
+            title = { T(tr(if (ending) "Finished at" else "Taken at"), Type.label, m.onSurfaceVariant) },
             confirmButton = {
                 Btn(tr("Done"), kind = BtnKind.Text) {
-                    val next = (at.clone() as Calendar).apply {
-                        set(Calendar.HOUR_OF_DAY, clock.hour)
-                        set(Calendar.MINUTE, clock.minute)
-                        set(Calendar.SECOND, 0)
-                        set(Calendar.MILLISECOND, 0)
-                    }.timeInMillis
-                    // A time more than an hour ahead was last night's, not tonight's.
-                    chosen = if (next > System.currentTimeMillis() + 3_600_000L) next - DAY else next
-                    pickingTime = false
+                    if (ending) {
+                        // A dose still open-ended as "now" is pinned to the moment its end is given.
+                        val from = chosen ?: System.currentTimeMillis().also { chosen = it }
+                        val next = Calendar.getInstance().apply {
+                            timeInMillis = from
+                            set(Calendar.HOUR_OF_DAY, clock.hour)
+                            set(Calendar.MINUTE, clock.minute)
+                            set(Calendar.SECOND, 0)
+                            set(Calendar.MILLISECOND, 0)
+                        }.timeInMillis
+                        // The end is the next time the clock reads that after the start: past midnight, the day after.
+                        end = (if (next <= from) next + DAY else next).takeIf { it - from < DAY }
+                    } else {
+                        val next = (at.clone() as Calendar).apply {
+                            set(Calendar.HOUR_OF_DAY, clock.hour)
+                            set(Calendar.MINUTE, clock.minute)
+                            set(Calendar.SECOND, 0)
+                            set(Calendar.MILLISECOND, 0)
+                        }.timeInMillis
+                        // A time more than an hour ahead was last night's, not tonight's.
+                        startAt(if (next > System.currentTimeMillis() + 3_600_000L) next - DAY else next)
+                    }
+                    pickingTime = null
                 }
             },
             dismissButton = {
-                Btn(tr("Now"), kind = BtnKind.Text) {
-                    chosen = if (editing != null) System.currentTimeMillis() else null
-                    pickingTime = false
+                if (ending) Btn(tr("Cancel"), kind = BtnKind.Text) { pickingTime = null }
+                else Btn(tr("Now"), kind = BtnKind.Text) {
+                    startAt(if (editing != null || end != null) System.currentTimeMillis() else null)
+                    pickingTime = null
                 }
             },
         ) { TimePicker(clock) }
@@ -452,7 +660,7 @@ fun LogScreen(args: Screen.Log) {
                     days.selectedDateMillis?.let { picked ->
                         val day = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = picked }
                         val next = (local.clone() as Calendar).apply { set(day.get(Calendar.YEAR), day.get(Calendar.MONTH), day.get(Calendar.DAY_OF_MONTH)) }.timeInMillis
-                        if (abs(next - time) > 1000) chosen = next
+                        if (abs(next - time) > 1000) startAt(next)
                     }
                     pickingDay = false
                 }
@@ -463,7 +671,7 @@ fun LogScreen(args: Screen.Log) {
     if (asking && editing != null) {
         AlertDialog(
             onDismissRequest = { asking = false },
-            title = { T("${nameOf(editing)} · ${doseText(editing.dose, editing.unit, editing.estimate)}", Type.titleMd) },
+            title = { T("${nameOf(editing)} · ${uk.mahiro.journal.core.amountText(editing)}", Type.titleMd) },
             text = { T(tr("This action can’t be undone."), Type.body) },
             confirmButton = {
                 Btn(tr("Delete"), kind = BtnKind.Danger) {

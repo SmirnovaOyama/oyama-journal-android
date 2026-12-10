@@ -96,6 +96,12 @@ sealed interface Screen {
     /** A substance's structure on a page of its own: in space, or flat. */
     data class Structure(val id: String) : Screen
     data class SettingsPage(val which: String) : Screen
+    /** A unit of the reader's own, kept (`id`) or new, for a substance where one is already known. */
+    data class OwnUnit(val id: String? = null, val substance: String? = null, val name: String? = null, val route: String? = null) : Screen
+    /** Something the catalogue doesn't have, described by the reader: by its name, or new. */
+    data class OwnSubstance(val name: String?) : Screen
+    /** One of the safer-use guides, or with none named, the list of them. */
+    data class Guide(val which: String? = null) : Screen
 }
 
 enum class Tab(val screen: Screen, val label: String, val doodle: String) {

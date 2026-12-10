@@ -228,6 +228,24 @@ private fun family(key: String): Entry? {
     return Entry(id = key, name = f.name, category = f.category, chemicalClass = f.chemicalClass, form = "pill", groups = listOf(key))
 }
 
+/* Things the sources warn about by kind, that have no page of their own: a
+   fruit, the pill, a class of medicine. Each is checked as an entry that
+   answers to its kind's name, with what the kind is known to do. */
+private class KindOf(val name: String, val zh: String, val zhHans: String, val chemicalClass: String = "", val traits: List<String>? = null)
+
+private val KINDS = mapOf(
+    "grapefruit" to KindOf("Grapefruit", "葡萄柚", "西柚"),
+    "hormonal-birth-control" to KindOf("Hormonal birth control", "荷爾蒙避孕藥", "激素避孕药"),
+    "snris" to KindOf("SNRIs", "SNRI 類藥物", "SNRI 类药物", chemicalClass = "SNRIs", traits = listOf("serotonin")),
+    "tricyclic-antidepressants" to KindOf("Tricyclic antidepressants", "三環類抗憂鬱藥", "三环类抗抑郁药", chemicalClass = "Tricyclic antidepressants"),
+    "antihistamines" to KindOf("Antihistamines", "抗組織胺藥", "抗组胺药"),
+)
+
+/** A kind as an entry a pair can be checked with: one of the chart's families, or one of the kinds above. */
+fun kindEntry(key: String): Entry? = family(key) ?: KINDS[key]?.let {
+    Entry(id = key, name = it.name, zh = it.zh, zhHans = it.zhHans, category = if (it.chemicalClass.isEmpty()) "Other" else "Antidepressant", chemicalClass = it.chemicalClass, form = "pill", groups = listOf(key), traits = it.traits)
+}
+
 /** One line of what a substance mixes with: a substance, or a family ("Opioids"). */
 data class MixRow(val entry: Entry?, val name: String, val verdict: String, val source: String?)
 

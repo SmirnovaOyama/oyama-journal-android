@@ -54,6 +54,25 @@ class PortTest {
         private fun JsonElement.text(): String? = if (this is JsonNull) null else jsonPrimitive.content
     }
 
+    /* What's taken without being logged is checked by its kind: one with no page of its own answers
+       to its kind's name in a substance's own list, and to its family's row in the chart. */
+    @Test
+    fun kindsAreCheckedLikeSubstances() {
+        fun with(id: String, kind: String) = checkPair(Catalogue.byId.getValue(id), uk.mahiro.journal.core.habitEntry(kind)!!, Catalogue.detail(id), null, Catalogue.matrix).verdict
+        assertEquals("Dangerous", with("oxycodone", "grapefruit"))
+        assertEquals("Dangerous", with("modafinil", "hormonal-birth-control"))
+        assertEquals("Dangerous", with("mdma", "maois"))
+        assertEquals("Dangerous", with("tramadol", "ssris"))
+        // A kind lends its family's worst from the chart: an SNRI with tramadol is no safer than an SSRI.
+        assertEquals("Dangerous", with("tramadol", "snris"))
+        assertEquals("Dangerous", with("dextromethorphan", "antihistamines"))
+        // Nothing said of a pair is nothing to warn about.
+        assertEquals("Unknown", with("caffeine", "grapefruit"))
+        // The catalogue's own entry is used where there is one, and every habit listed can be checked.
+        assertEquals("alcohol", uk.mahiro.journal.core.habitEntry("alcohol")!!.id)
+        assertTrue(uk.mahiro.journal.core.HABITS.all { uk.mahiro.journal.core.habitEntry(it.id) != null })
+    }
+
     @Test
     fun hrtLevelsMatchTheSite() {
         val all = expected?.jsonObject?.get("hrt")?.jsonObject

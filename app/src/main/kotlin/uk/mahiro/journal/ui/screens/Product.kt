@@ -66,6 +66,7 @@ import uk.mahiro.journal.ui.AmountRail
 import uk.mahiro.journal.ui.Advisories
 import uk.mahiro.journal.ui.Advice
 import uk.mahiro.journal.core.logWarnings
+import uk.mahiro.journal.core.own
 import uk.mahiro.journal.core.recentTo
 import uk.mahiro.journal.core.PARACETAMOL_SOURCE
 import uk.mahiro.journal.core.Store
@@ -225,19 +226,20 @@ fun ProductScreen(args: Screen.Product) {
     val taken = if (product != null && count != null) product.parts.map { it to it.amount * count } else emptyList()
     val byMl = product?.per == "mL"
     val all = Journal.data.ingestions
+    val mine = all.own()
     val joins = remember(all, time / 60_000) {
         val before = all.filter { it.t <= time }
         if (before.isEmpty()) null else sessionsOf(before).first().takeIf { time - it.end <= SESSION_GAP }
     }
     // Each ingredient's page, and those of what was taken in the day around it, for the scales and the warnings.
     val around = remember(all, time / 60_000) { recentTo(all, time, null) }
-    val pages = detailsOf((taken.map { it.first.substance } + around.map { it.substance } + Person.medicines.map { it.first }).distinct().filter { it in Catalogue.byId })
+    val pages = detailsOf((taken.map { it.first.substance } + around.map { it.substance } + Person.medicines.map { it.first } + Person.habits).distinct().filter { it in Catalogue.byId })
     val weight = Store.weightKg
     val warnings = if (pages == null) emptyList() else taken.flatMap { (p, total) ->
         logWarnings(p.substance, Catalogue.byId[p.substance], pages[p.substance], total, p.unit, time, null, pages)
     }.filter { it.source != PARACETAMOL_SOURCE }.distinctBy { it.text }
     val apap = taken.firstOrNull { it.first.substance == PARACETAMOL }
-    val apapTotal = apap?.let { (p, total) -> convertAmount(total, p.unit, "mg")?.let { it + paracetamolMg(all, time, null) } }
+    val apapTotal = apap?.let { (p, total) -> convertAmount(total, p.unit, "mg")?.let { it + paracetamolMg(mine, time, null) } }
 
     fun log() {
         if (product == null || count == null) return
