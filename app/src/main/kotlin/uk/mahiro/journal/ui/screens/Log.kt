@@ -260,14 +260,14 @@ fun LogScreen(args: Screen.Log) {
             val rows = hits.size + if (q.isBlank()) 0 else 1
             item(key = "gap") { Box(Modifier.padding(top = 8.dp)) }
             if (q.isBlank() && Features.on("products")) item(key = "product") {
-                Btn(tr("A product with several ingredients"), Modifier.animateItem(), BtnKind.Text) { nav.push(Screen.Product(join = args.join)) }
+                Btn(tr("A product with several ingredients"), Modifier.animateItem(fadeOutSpec = null, placementSpec = null), BtnKind.Text) { nav.push(Screen.Product(join = args.join)) }
             }
             // A box the journal knows, opened in the product form.
             if (Features.on("products")) {
                 val boxes = searchKnownProducts(q)
                 boxes.forEachIndexed { k, p ->
                     item(key = "box-" + p.id) {
-                        Segment(k, boxes.size, Modifier.animateItem().padding(bottom = if (k == boxes.size - 1) 8.dp else 0.dp), onClick = { nav.push(Screen.Product("known:" + p.id, args.join)) }, supporting = { T(knownWhat(p), Type.sm) }) { T(p.name) }
+                        Segment(k, boxes.size, Modifier.animateItem(fadeOutSpec = null, placementSpec = null).padding(bottom = if (k == boxes.size - 1) 8.dp else 0.dp), onClick = { nav.push(Screen.Product("known:" + p.id, args.join)) }, supporting = { T(knownWhat(p), Type.sm) }) { T(p.name) }
                     }
                 }
             }
@@ -275,11 +275,11 @@ fun LogScreen(args: Screen.Log) {
                 // Before anything is typed: what was logged or looked at lately, one tap away.
                 val lately = (Journal.data.ingestions.sortedByDescending { it.time }.map { it.substance } + Store.recent + Store.savedIds).distinct().mapNotNull { Catalogue.byId[it] }.take(6)
                 itemsIndexed(lately, key = { _, e -> "lately-" + e.id }) { k, e ->
-                    Box(Modifier.animateItem()) { SubstanceRow(e, k, lately.size) { substance = e.id } }
+                    Box(Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) { SubstanceRow(e, k, lately.size) { substance = e.id } }
                 }
             }
             itemsIndexed(hits, key = { _, h -> "hit-" + h.entry.id }) { k, h ->
-                Box(Modifier.animateItem()) {
+                Box(Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) {
                     SubstanceRow(h.entry, k, rows, sub = h.cas?.let { tr("CAS {0}", it) } ?: h.via?.let { tr("Also called {0}", it) }) {
                         substance = h.entry.id
                         q = ""
@@ -287,7 +287,7 @@ fun LogScreen(args: Screen.Log) {
                 }
             }
             if (q.isNotBlank()) item(key = "as-written") {
-                Segment(rows - 1, rows, Modifier.animateItem(), onClick = {
+                Segment(rows - 1, rows, Modifier.animateItem(fadeOutSpec = null, placementSpec = null), onClick = {
                     custom = q.trim()
                     q = ""
                 }) { T(tr("Log “{0}” as written", q.trim())) }
@@ -297,7 +297,7 @@ fun LogScreen(args: Screen.Log) {
 
         // What the journal has to say about this dose, before anything else is filled in.
         if (warnings.isNotEmpty()) item(key = "warnings") {
-            Column(Modifier.animateItem().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.animateItem(fadeOutSpec = null, placementSpec = null).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val grave = warnings.filter { it.danger }
                 val mild = warnings.filter { !it.danger }
                 if (grave.isNotEmpty()) Advisories(grave.map { Advice(it.text, source = it.source?.name, url = it.source?.url) }, tone = palette.danger)
@@ -306,9 +306,9 @@ fun LogScreen(args: Screen.Log) {
         }
         // What was written the last night this was taken, shown before it's taken again.
         val last = if (editing == null && Features.on("lastTime")) lastTime(Journal.data, key, time) else null
-        if (last != null) item(key = "last-time") { LastTimeNote(last, Modifier.animateItem().padding(top = 12.dp)) { nav.push(Screen.Session(last.session.id)) } }
+        if (last != null) item(key = "last-time") { LastTimeNote(last, Modifier.animateItem(fadeOutSpec = null, placementSpec = null).padding(top = 12.dp)) { nav.push(Screen.Session(last.session.id)) } }
         if (editing == null && key.isNotEmpty() && Features.on("limits") && Person.limit(key) == null) item(key = "set-limit") {
-            Btn(tr("Set a limit for {0}", entry?.let { nameOf(it) } ?: key), kind = BtnKind.Text, modifier = Modifier.animateItem()) { nav.push(Screen.History(key)) }
+            Btn(tr("Set a limit for {0}", entry?.let { nameOf(it) } ?: key), kind = BtnKind.Text, modifier = Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) { nav.push(Screen.History(key)) }
         }
         item(key = "route") {
             Column {

@@ -92,45 +92,45 @@ fun SearchScreen() {
             if (isCareSearch(q)) careNote(q)
             if (hits.isEmpty()) {
                 item(key = "none") {
-                    Column(Modifier.animateItem().padding(horizontal = 16.dp, vertical = 32.dp)) {
+                    Column(Modifier.animateItem(fadeOutSpec = null, placementSpec = null).padding(horizontal = 16.dp, vertical = 32.dp)) {
                         T(tr("No results for “{0}”", q.trim()), Type.heading)
                         T(tr("Try another spelling, a street name, or the family it belongs to, like “tryptamine”."), Type.sm, m.onSurfaceVariant, Modifier.padding(top = 4.dp))
                     }
                 }
             } else {
                 item(key = "count") {
-                    SectionTitle(if (hits.size >= 200) tr("200+ matches") else if (hits.size == 1) tr("One match") else tr("{0} matches", hits.size), Modifier.animateItem())
+                    SectionTitle(if (hits.size >= 200) tr("200+ matches") else if (hits.size == 1) tr("One match") else tr("{0} matches", hits.size), Modifier.animateItem(fadeOutSpec = null, placementSpec = null))
                 }
                 val shown = hits.take(limit)
                 itemsIndexed(shown, key = { _, h -> "hit-" + h.entry.id }) { k, h ->
-                    Box(Modifier.animateItem()) {
+                    Box(Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) {
                         SubstanceRow(h.entry, k, shown.size, sub = h.cas?.let { tr("CAS {0}", it) } ?: h.via?.let { tr("Also called {0}", it) }) { open(h.entry) }
                     }
                 }
                 if (hits.size > limit) item(key = "more") {
-                    Btn(tr("Show more"), Modifier.animateItem().padding(top = 16.dp), BtnKind.Tonal) { limit += 40 }
+                    Btn(tr("Show more"), Modifier.animateItem(fadeOutSpec = null, placementSpec = null).padding(top = 16.dp), BtnKind.Tonal) { limit += 40 }
                 }
             }
         } else {
             val recent = Store.recent.mapNotNull { Catalogue.byId[it] }.take(6)
             if (recent.isNotEmpty()) {
                 item(key = "recent") {
-                    SectionTitle(tr("Recent"), Modifier.animateItem()) { Btn(tr("Clear"), kind = BtnKind.Text) { Store.clearRecent() } }
+                    SectionTitle(tr("Recent"), Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) { Btn(tr("Clear"), kind = BtnKind.Text) { Store.clearRecent() } }
                 }
-                itemsIndexed(recent, key = { _, e -> "recent-" + e.id }) { k, e -> Box(Modifier.animateItem()) { SubstanceRow(e, k, recent.size) { open(e) } } }
+                itemsIndexed(recent, key = { _, e -> "recent-" + e.id }) { k, e -> Box(Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) { SubstanceRow(e, k, recent.size) { open(e) } } }
             }
-            item(key = "kinds") { SectionTitle(tr("Categories"), Modifier.animateItem()) }
+            item(key = "kinds") { SectionTitle(tr("Categories"), Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) }
             val kinds = CATEGORIES.filter { (counts[it.id] ?: 0) > 0 }
             itemsIndexed(kinds, key = { _, k -> "kind-" + k.id }) { k, kind ->
                 Segment(
                     k, kinds.size,
-                    modifier = Modifier.animateItem(),
+                    modifier = Modifier.animateItem(fadeOutSpec = null, placementSpec = null),
                     onClick = { nav.push(Screen.Kind(kind.id)) },
                     supporting = { T(tr(kind.blurb), Type.sm) },
                     trailing = { T("${counts[kind.id]}", Type.caption.tabular, m.onSurfaceVariant) },
                 ) { T(tr(kind.plural)) }
             }
-            item(key = "help") { SectionTitle(tr("Help"), Modifier.animateItem()) }
+            item(key = "help") { SectionTitle(tr("Help"), Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) }
             emergencyRow { nav.push(Screen.Emergency) }
         }
     }
@@ -198,6 +198,6 @@ fun SavedScreen() {
         if (list.isEmpty()) item(key = "empty") {
             Empty("heart", tr("No saved substances yet"), tr("Tap the bookmark on any substance to keep it here."), tr("Search substances")) { nav.go(Tab.Search) }
         }
-        itemsIndexed(list, key = { _, e -> e.id }) { k, e -> Box(Modifier.animateItem()) { SubstanceRow(e, k, list.size) { nav.push(Screen.Substance(e.id)) } } }
+        itemsIndexed(list, key = { _, e -> e.id }) { k, e -> Box(Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) { SubstanceRow(e, k, list.size) { nav.push(Screen.Substance(e.id)) } } }
     }
 }

@@ -106,7 +106,7 @@ fun MixScreen(start: List<String>) {
         },
     ) {
         if (chosen.isNotEmpty()) item(key = "chosen") {
-            FlowRow(Modifier.fillMaxWidth().animateItem().padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(Modifier.fillMaxWidth().animateItem(fadeOutSpec = null, placementSpec = null).padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (e in chosen) {
                     InputChip(
                         selected = true,
@@ -120,7 +120,7 @@ fun MixScreen(start: List<String>) {
         if (q.isNotBlank()) {
             if (hits.isEmpty()) item(key = "none") { T(tr("No results for “{0}”.", q.trim()), Type.sm, m.onSurfaceVariant, Modifier.padding(16.dp)) }
             itemsIndexed(hits, key = { _, h -> "hit-" + h.entry.id }) { k, h ->
-                Box(Modifier.animateItem()) {
+                Box(Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) {
                     SubstanceRow(
                         h.entry, k, hits.size,
                         sub = h.cas?.let { tr("CAS {0}", it) } ?: h.via?.let { tr("Also called {0}", it) },
@@ -134,7 +134,7 @@ fun MixScreen(start: List<String>) {
             return@Page
         }
         if (daily.isNotEmpty()) item(key = "daily") {
-            Column(Modifier.animateItem().padding(bottom = 8.dp)) {
+            Column(Modifier.animateItem(fadeOutSpec = null, placementSpec = null).padding(bottom = 8.dp)) {
                 T(tr("Taken every day"), Type.caption, m.onSurfaceVariant, Modifier.padding(start = 4.dp, bottom = 4.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (e in daily) AssistChip(onClick = { nav.push(Screen.Substance(e.id)) }, label = { T(nameOf(e), Type.label, maxLines = 1) })
@@ -144,8 +144,8 @@ fun MixScreen(start: List<String>) {
         }
         when {
             chosen.isEmpty() -> {
-                item(key = "intro") { T(tr("Add everything you plan to take, alcohol and medicines included."), Type.sm, m.onSurfaceVariant, Modifier.animateItem().padding(horizontal = 16.dp, vertical = 12.dp)) }
-                item(key = "common") { SectionTitle(tr("Common checks"), Modifier.animateItem()) }
+                item(key = "intro") { T(tr("Add everything you plan to take, alcohol and medicines included."), Type.sm, m.onSurfaceVariant, Modifier.animateItem(fadeOutSpec = null, placementSpec = null).padding(horizontal = 16.dp, vertical = 12.dp)) }
+                item(key = "common") { SectionTitle(tr("Common checks"), Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) }
                 val pairs = EXAMPLES.filter { it.first in Catalogue.byId && it.second in Catalogue.byId }
                 itemsIndexed(pairs, key = { _, p -> p.first + p.second }) { k, (a, b) ->
                     val ea = Catalogue.byId.getValue(a)
@@ -153,14 +153,14 @@ fun MixScreen(start: List<String>) {
                     val verdict = details?.takeIf { a in it && b in it }?.let { checkPair(ea, eb, it[a], it[b], Catalogue.matrix).verdict }
                     Segment(
                         k, pairs.size,
-                        modifier = Modifier.animateItem(),
+                        modifier = Modifier.animateItem(fadeOutSpec = null, placementSpec = null),
                         onClick = { ids = listOf(a, b) },
                         trailing = verdict?.let { v -> { T(tr(VERDICT.getValue(v).label), Type.xsStrong, verdictColor(palette, v)) } },
                     ) { T("${nameOf(ea)} ${tr("and")} ${nameOf(eb)}") }
                 }
             }
             chosen.size == 1 && daily.isEmpty() -> item(key = "one") {
-                T(tr("Add another substance to check the combination."), Type.sm, m.onSurfaceVariant, Modifier.animateItem().padding(horizontal = 16.dp, vertical = 12.dp))
+                T(tr("Add another substance to check the combination."), Type.sm, m.onSurfaceVariant, Modifier.animateItem(fadeOutSpec = null, placementSpec = null).padding(horizontal = 16.dp, vertical = 12.dp))
             }
             details == null -> item(key = "checking") {
                 Column(Modifier.fillMaxWidth().padding(top = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -175,7 +175,7 @@ fun MixScreen(start: List<String>) {
                 val tone = verdictColor(palette, top.verdict)
                 item(key = "answer") {
                     // The answer, on a quiet wash of its own colour.
-                    Block(Modifier.animateItem().padding(top = 4.dp, bottom = 12.dp)) {
+                    Block(Modifier.animateItem(fadeOutSpec = null, placementSpec = null).padding(top = 4.dp, bottom = 12.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                             for (e in (chosen + daily).take(5)) Molecule(e.id, 44.dp)
                         }
@@ -187,7 +187,7 @@ fun MixScreen(start: List<String>) {
                 itemsIndexed(pairs, key = { _, p -> p.a.id + "+" + p.b.id }) { k, p ->
                     val v = VERDICT.getValue(p.verdict)
                     val colour = verdictColor(palette, p.verdict)
-                    Block(Modifier.animateItem(), index = k, count = pairs.size) {
+                    Block(Modifier.animateItem(fadeOutSpec = null, placementSpec = null), index = k, count = pairs.size) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             T("${nameOf(p.a)} ${tr("with")} ${nameOf(p.b)}", Type.smStrong, modifier = Modifier.weight(1f))
                             T(tr(v.label), Type.xsStrong, colour)
@@ -203,7 +203,7 @@ fun MixScreen(start: List<String>) {
                     }
                 }
                 item(key = "foot") {
-                    Column(Modifier.animateItem().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Column(Modifier.animateItem(fadeOutSpec = null, placementSpec = null).padding(horizontal = 16.dp, vertical = 12.dp)) {
                         Footnote(tr("Mixing advice from TripSit and PsychonautWiki. Information, not medical advice. If someone is unresponsive or breathing slowly, call emergency services."))
                         Btn(tr("First aid"), Modifier.padding(top = 8.dp), BtnKind.Tonal) { nav.push(Screen.Emergency) }
                     }

@@ -89,7 +89,7 @@ fun MedicinesScreen() {
                     val shown = e?.let { nameOf(it) } ?: name
                     Segment(
                         k, meds.size,
-                        Modifier.animateItem(),
+                        Modifier.animateItem(fadeOutSpec = null, placementSpec = null),
                         onClick = { if (e != null) nav.push(Screen.Substance(id)) },
                         leading = e?.let { { Molecule(id, 40.dp) } },
                         trailing = { IconBtn("close", tr("Remove {0}", shown)) { Person.setMedicine(id, name, false) } },

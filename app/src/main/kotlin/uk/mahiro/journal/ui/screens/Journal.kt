@@ -208,31 +208,34 @@ fun JournalScreen() {
     ) {
         when (tab) {
             "stats" -> {
-                item(key = "panel-stats") { StatsPanel(now, Modifier.animateItem()) }
+                item(key = "panel-stats") { StatsPanel(now, Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) }
                 return@Page
             }
             "tolerance" -> {
-                item(key = "panel-tolerance") { TolerancePanel(now, Modifier.animateItem()) }
+                item(key = "panel-tolerance") { TolerancePanel(now, Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) }
                 return@Page
             }
             "weight" -> {
-                item(key = "panel-weight") { WeightPanel(weighing, { weighing = it }, Modifier.animateItem()) }
+                item(key = "panel-weight") { WeightPanel(weighing, { weighing = it }, Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) }
                 return@Page
             }
             "hrt" -> {
-                item(key = "panel-hrt") { HrtPanel(hrtAdding, { hrtAdding = it }, Modifier.animateItem()) }
+                item(key = "panel-hrt") { HrtPanel(hrtAdding, { hrtAdding = it }, Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) }
                 return@Page
             }
         }
+        // Nothing is listed until the newest session has been read: listed sooner, the rows under it
+        // would stand at the top for a moment and then be moved down by what arrives above them.
+        if (newest != null && details == null) return@Page
         if (sessions.isEmpty()) item(key = "empty") {
             Empty("notebook", tr("No doses logged yet"), tr("Log what you take and when. You’ll be warned if you redose too soon or take things that don’t mix."))
         }
         if (live != null && details != null) {
             val doses = chartDoses(live, details)
             val known = substancesOf(live).filter { it in Catalogue.byId }
-            item(key = "current") { SectionTitle(tr("Current"), Modifier.animateItem()) }
+            item(key = "current") { SectionTitle(tr("Current"), Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) }
             item(key = "live") {
-                Block(Modifier.animateItem(), index = 0, count = 2) {
+                Block(Modifier.animateItem(fadeOutSpec = null, placementSpec = null), index = 0, count = 2) {
                     T(sessionName(live), Type.titleMd)
                     // "just now in" isn't a length of time: a session a moment old only says when it began.
                     val began = if (now - live.start < 60_000) tr("Taken at {0}", clockOf(live.start)) else tr("Started {0}, {1} in", clockOf(live.start), since(live.start, now))
@@ -242,12 +245,12 @@ fun JournalScreen() {
                 }
             }
             item(key = "live-open") {
-                Segment(1, 2, Modifier.animateItem(), onClick = { nav.push(Screen.Session(live.id)) }, trailing = { Chevron() }) {
+                Segment(1, 2, Modifier.animateItem(fadeOutSpec = null, placementSpec = null), onClick = { nav.push(Screen.Session(live.id)) }, trailing = { Chevron() }) {
                     T(if (live.ingestions.size == 1) tr("1 dose") else tr("{0} doses", live.ingestions.size))
                 }
             }
             item(key = "live-help") {
-                Column(Modifier.animateItem().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(Modifier.animateItem(fadeOutSpec = null, placementSpec = null).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     val rows = if (known.isEmpty()) 1 else 2
                     if (known.isNotEmpty()) Segment(0, rows, onClick = { nav.show(Screen.Mix(known)) }, leading = {
                         // One thing laid over another: the session's own colours, or its one colour and something not yet named.
@@ -263,13 +266,13 @@ fun JournalScreen() {
             }
         }
         if (past.isNotEmpty()) {
-            item(key = "past") { SectionTitle(tr(if (live != null) "Previous" else "Sessions"), Modifier.animateItem()) }
+            item(key = "past") { SectionTitle(tr(if (live != null) "Previous" else "Sessions"), Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) }
             itemsIndexed(past, key = { _, s -> "session-" + s.id }) { k, s ->
                 val meta = Journal.data.meta[s.id]
                 val lead = substancesOf(s).firstOrNull { it in Catalogue.byId }
                 Segment(
                     k, past.size,
-                    modifier = Modifier.animateItem(),
+                    modifier = Modifier.animateItem(fadeOutSpec = null, placementSpec = null),
                     onClick = { nav.push(Screen.Session(s.id)) },
                     leading = lead?.let { id -> { Molecule(id, 40.dp) } },
                     supporting = { T(sessionName(s), Type.sm, maxLines = 2) },
@@ -284,7 +287,7 @@ fun JournalScreen() {
             }
         }
         if (sessions.isNotEmpty()) item(key = "kept") {
-            Footnote(tr("Stored only on this device. Export it to keep a copy."), Modifier.animateItem().padding(horizontal = 16.dp, vertical = 12.dp))
+            Footnote(tr("Stored only on this device. Export it to keep a copy."), Modifier.animateItem(fadeOutSpec = null, placementSpec = null).padding(horizontal = 16.dp, vertical = 12.dp))
         }
     }
 }
@@ -341,7 +344,10 @@ fun SessionScreen(id: String) {
             Spacer(Modifier.width(8.dp))
         },
     ) {
-        if (details != null) {
+        // The page waits for what its substances are: the doses would otherwise stand at the top
+        // and be moved down a moment later, when the chart arrives above them.
+        if (details == null) return@Page
+        run {
             val doses = chartDoses(s, details)
             item(key = "chart") {
                 Block {
@@ -373,7 +379,7 @@ fun SessionScreen(id: String) {
         itemsIndexed(taken, key = { _, i -> "dose-" + i.id }) { k, i ->
             Segment(
                 k, taken.size,
-                modifier = Modifier.animateItem(),
+                modifier = Modifier.animateItem(fadeOutSpec = null, placementSpec = null),
                 onClick = { nav.push(Screen.Log(edit = i.id)) },
                 leading = if (i.substance in Catalogue.byId) ({ Molecule(i.substance, 40.dp) }) else null,
                 supporting = { T(listOfNotNull(doseLine(i), i.note).joinToString("\n"), Type.sm) },
