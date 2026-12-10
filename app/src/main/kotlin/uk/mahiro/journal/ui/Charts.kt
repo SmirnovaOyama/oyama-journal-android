@@ -79,16 +79,18 @@ import kotlin.math.roundToInt
 
 fun piecesPath(pieces: List<Piece>): Path {
     val p = Path()
-    pieces.forEachIndexed { k, piece ->
-        when (piece) {
-            is Piece.Line -> {
-                if (k == 0) p.moveTo(piece.x0, piece.y0)
-                p.lineTo(piece.x1, piece.y1)
-            }
-            is Piece.Cubic -> {
-                if (k == 0) p.moveTo(piece.x0, piece.y0)
-                p.cubicTo(piece.x1, piece.y1, piece.x2, piece.y2, piece.x3, piece.y3)
-            }
+    var endX = Float.NaN
+    for (piece in pieces) when (piece) {
+        is Piece.Line -> {
+            // A piece that doesn't begin where the last ended begins a stretch of its own.
+            if (!(abs(piece.x0 - endX) < 0.5f)) p.moveTo(piece.x0, piece.y0)
+            p.lineTo(piece.x1, piece.y1)
+            endX = piece.x1
+        }
+        is Piece.Cubic -> {
+            if (!(abs(piece.x0 - endX) < 0.5f)) p.moveTo(piece.x0, piece.y0)
+            p.cubicTo(piece.x1, piece.y1, piece.x2, piece.y2, piece.x3, piece.y3)
+            endX = piece.x3
         }
     }
     return p
@@ -437,16 +439,12 @@ fun SessionChart(doses: List<ChartDose>, now: Long?, modifier: Modifier = Modifi
                 drawPath(path, colour, style = Stroke(2 * s, cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
         }
-        // Where each dose was taken: a ring on the baseline.
+        // Where each dose was taken: a ring on the baseline, and nothing else drawn along it. One taken over a
+        // while has its ring where it began; its slower rise is in the curve.
         doses.sortedBy { it.time }.forEachIndexed { k, d ->
             val p = Tok.easeOut.transform(((elapsed - k * 80) / 220f).coerceIn(0f, 1f))
             if (p <= 0f) return@forEachIndexed
             val at = Offset(x(d.time.toDouble()), y(0.0))
-            // Taken over a while: the baseline is inked from when it began to when it was finished.
-            d.until?.let { until ->
-                val to = at.x + (x(until.toDouble()) - at.x) * p
-                drawLine(Tok.curves[d.colorIndex % Tok.curves.size], at, Offset(to, at.y), 3 * s, cap = StrokeCap.Round)
-            }
             drawCircle(ground, 4 * s * p, at)
             drawCircle(Tok.curves[d.colorIndex % Tok.curves.size], 4 * s * p, at, style = Stroke(2 * s))
         }

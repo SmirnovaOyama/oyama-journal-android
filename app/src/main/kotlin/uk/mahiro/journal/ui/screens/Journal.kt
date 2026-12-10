@@ -289,12 +289,12 @@ fun JournalScreen() {
             item(key = "past") { SectionTitle(tr(if (live != null) "Previous" else "Sessions"), Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) }
             itemsIndexed(past, key = { _, s -> "session-" + s.id }) { k, s ->
                 val meta = Journal.data.meta[s.id]
-                val lead = leadSubstances(s).firstOrNull { it in Catalogue.byId }
                 Segment(
                     k, past.size,
                     modifier = Modifier.animateItem(fadeOutSpec = null, placementSpec = null),
                     onClick = { nav.push(Screen.Session(s.id)) },
-                    leading = lead?.let { id -> { Molecule(id, 40.dp) } },
+                    // Every session the same way: a disc in each substance's colour, laid over the last.
+                    leading = { SessionMark(leadSubstances(s).map { Journal.color(it) }, 40.dp) },
                     supporting = { T(sessionName(s), Type.sm, maxLines = 2) },
                     trailing = {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
