@@ -1,0 +1,139 @@
+# Builds the app and keeps the APK.
+#
+# Every push to main, every pull request and every run started by hand:
+# the port is checked against the site's own code, and a debug APK is
+# built and kept with the run (Actions → the run → Artifacts).
+#
+# With the signing key in the repository's secrets, a release APK is built
+# too: minified, and signed with that one key, so each build installs over
+# the last and the journal on the phone stays. A tag such as v0.2.0 puts
+# that APK on a GitHub release.
+#
+# The secrets, all four or none:
+#   SIGNING_KEYSTORE        the keystore file, base64
+#   SIGNING_STORE_PASSWORD  its password
+#   SIGNING_KEY_ALIAS       the key's alias in it
+#   SIGNING_KEY_PASSWORD    the key's password
+
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SIGNED: ${{ secrets.SIGNING_KEYSTORE != '' }}
+    defaults:
+      run:
+        working-directory: oyama-journal-android
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: oyama-journal-android
+
+      # The app is built from the site's sources, read from a checkout beside it.
+      - uses: actions/checkout@v7
+        with:
+          repository: SmirnovaOyama/journal-mahiro-uk
+          path: journal-mahiro-uk
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: journal-mahiro-uk/package-lock.json
+
+      - name: Install the site's packages
+        working-directory: journal-mahiro-uk
+        run: npm ci
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Name the version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "VERSION_NAME=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+            echo "APK=oyama-journal-${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          else
+            echo "APK=oyama-journal-$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          fi
+
+      - name: Check the port and build the debug APK
+        run: |
+          node tools/expected.mjs build/expected.json
+          ./gradlew :app:testDebugUnitTest :app:assembleDebug -Pexpected="$PWD/build/expected.json" --console=plain
+          mkdir -p out
+          cp app/build/outputs/apk/debug/app-debug.apk "out/$APK-debug.apk"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.APK }}-debug
+          path: oyama-journal-android/out/${{ env.APK }}-debug.apk
+          if-no-files-found: error
+
+      - name: Build the signed release APK
+        if: env.SIGNED == 'true'
+        env:
+          SIGNING_KEYSTORE: ${{ secrets.SIGNING_KEYSTORE }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          export SIGNING_KEYSTORE_FILE="$RUNNER_TEMP/signing.jks"
+          printf '%s' "$SIGNING_KEYSTORE" | base64 --decode > "$SIGNING_KEYSTORE_FILE"
+          ./gradlew :app:assembleRelease --console=plain
+          rm -f "$SIGNING_KEYSTORE_FILE"
+          cp app/build/outputs/apk/release/app-release.apk "out/$APK.apk"
+
+      - uses: actions/upload-artifact@v7
+        if: env.SIGNED == 'true'
+        with:
+          name: ${{ env.APK }}
+          path: oyama-journal-android/out/${{ env.APK }}.apk
+          if-no-files-found: error
+
+      - name: A tag needs the signing key
+        if: github.ref_type == 'tag' && env.SIGNED != 'true'
+        run: |
+          echo "::error::A tagged build is for a release, and a release is signed. Add the four SIGNING_ secrets named at the top of this workflow."
+          exit 1
+
+  release:
+    name: Release
+    if: github.ref_type == 'tag'
+    needs: apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: apk
+          merge-multiple: true
+      - name: Put the signed APK on a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" "apk/oyama-journal-$version.apk" \
+            --repo "$GITHUB_REPOSITORY" --title "$version" --generate-notes

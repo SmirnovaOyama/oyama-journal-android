@@ -48,6 +48,11 @@ val syncWeb = tasks.register<Exec>("syncWeb") {
     }
 }
 
+/* A release is signed with a key that is not in this repository: the keystore
+   file and its passwords are named by the environment (.github/workflows/build.yml
+   takes them from the repository's secrets). Without them a release is left unsigned. */
+val signingStore: File? = System.getenv("SIGNING_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.isFile }
+
 android {
     namespace = "uk.mahiro.journal"
     compileSdk = 36
@@ -56,8 +61,18 @@ android {
         applicationId = "uk.mahiro.journal"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        // Each build by the workflow counts one up, so a later one installs over an earlier.
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "0.1.0"
+    }
+
+    signingConfigs {
+        if (signingStore != null) create("release") {
+            storeFile = signingStore
+            storePassword = System.getenv("SIGNING_STORE_PASSWORD")
+            keyAlias = System.getenv("SIGNING_KEY_ALIAS")
+            keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+        }
     }
 
     buildTypes {
@@ -66,6 +81,7 @@ android {
             if (project.hasProperty("beside")) applicationIdSuffix = ".beside"
         }
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
