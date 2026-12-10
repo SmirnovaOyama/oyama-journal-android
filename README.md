@@ -58,6 +58,19 @@ npm install --prefix ../journal-mahiro-uk
 A checkout somewhere else is named with `-Psite=<dir>` or `OYAMA_SITE`.
 `local.properties` with `sdk.dir=…` is written by Android Studio, or by hand.
 
+## Builds on GitHub
+
+`.github/workflows/build.yml` builds on every push to `main`, every pull
+request, and when started by hand. It checks the port, builds a debug APK and
+keeps it with the run: Actions, the run, Artifacts.
+
+A debug APK is signed with a key made for that one run, so it does not install
+over another build; the phone asks for the old one to be removed, and the
+journal on it goes too. With a signing key in the repository's secrets (the
+four `SIGNING_` names at the top of the workflow) a release APK is built as
+well, minified and signed with that one key, and a tag such as `v0.2.0` puts
+it on a GitHub release.
+
 ## Checking the port
 
 The search, the mix checker, the course of a dose and the words are ported to
