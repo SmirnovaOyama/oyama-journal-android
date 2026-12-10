@@ -273,4 +273,11 @@ private val EXTRA: Map<String, Pair<String, String>> = mapOf(
     "Choose the file" to ("選取檔案" to "选择文件"),
     "Saved substances and settings aren’t in the file; they stay on the web." to ("收藏和設定不在檔案裡，仍留在網頁版。" to "收藏和设置不在文件里，仍留在网页版。"),
     "Export it any time" to ("隨時可以匯出" to "随时可以导出"),
+    // A journal taken from the clipboard, beside the one chosen as a file.
+    "Paste a journal" to ("貼上日誌" to "粘贴日志"),
+    "Paste the file’s text" to ("貼上檔案內容" to "粘贴文件内容"),
+    "The clipboard is empty." to ("剪貼簿是空的。" to "剪贴板是空的。"),
+    "What’s on the clipboard isn’t a journal exported from here or from PsychonautWiki Journal." to
+        ("剪貼簿裡的內容不是從這裡或 PsychonautWiki Journal 匯出的日誌。" to "剪贴板里的内容不是从这里或 PsychonautWiki Journal 导出的日志。"),
+    "What’s on the clipboard isn’t a journal exported from Oyama Journal." to ("剪貼簿裡的內容不是從 Oyama Journal 匯出的日誌。" to "剪贴板里的内容不是从 Oyama Journal 导出的日志。"),
 )

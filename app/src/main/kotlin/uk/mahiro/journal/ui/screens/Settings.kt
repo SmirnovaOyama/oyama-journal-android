@@ -2,6 +2,7 @@
 
 package uk.mahiro.journal.ui.screens
 
+import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -57,8 +58,7 @@ import uk.mahiro.journal.ui.SectionTitle
 import uk.mahiro.journal.ui.Segmented
 import uk.mahiro.journal.ui.SettingsRow
 import uk.mahiro.journal.ui.Segment
-import uk.mahiro.journal.ui.lift
-import uk.mahiro.journal.ui.riseThrough
+import uk.mahiro.journal.ui.settleThrough
 import uk.mahiro.journal.ui.T
 import uk.mahiro.journal.ui.Type
 import uk.mahiro.journal.ui.m
@@ -106,6 +106,22 @@ private fun Ask(title: String, line: String, yes: String, onYes: () -> Unit, onN
     )
 }
 
+/** The clipboard's text, if it holds any. */
+internal fun clipboardText(context: Context): String? =
+    runCatching {
+        (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.primaryClip
+            ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+    }.getOrNull()?.takeIf { it.isNotBlank() }
+
+/** Adds a journal given as text, from a file or the clipboard. How many doses and weighings were new,
+ *  or null if the text is no journal; `siteOnly` takes nothing but the site's own export. */
+internal fun addJournal(text: String?, siteOnly: Boolean = false): Int? =
+    text?.takeIf { !siteOnly || it.contains("\"journal.mahiro.uk\"") }?.let { t -> Journal.import(t) { name -> Catalogue.resolve(name)?.let { it.id to it.name } } }
+
+internal fun addedLine(added: Int): String =
+    if (added == 0) tr("Nothing new to import: everything in it is already here.")
+    else tr("Added {0}.", if (added == 1) tr("1 dose") else tr("{0} doses", added))
+
 @Composable
 fun SettingsScreen() {
     val nav = LocalNav.current
@@ -128,12 +144,18 @@ fun SettingsScreen() {
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val text = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() } }.getOrNull() }
-            val added = text?.let { t -> Journal.import(t) { name -> Catalogue.resolve(name)?.let { it.id to it.name } } }
-            said = when {
-                added == null -> tr("This file isn’t a journal exported from here or from PsychonautWiki Journal.")
-                added == 0 -> tr("Nothing new to import: everything in it is already here.")
-                else -> tr("Added {0}.", if (added == 1) tr("1 dose") else tr("{0} doses", added))
-            }
+            val added = addJournal(text)
+            said = if (added == null) tr("This file isn’t a journal exported from here or from PsychonautWiki Journal.") else addedLine(added)
+        }
+    }
+    // The same file as text, for when it was copied and never saved: one tap takes what the clipboard holds.
+    fun paste() {
+        val text = clipboardText(context)
+        val added = addJournal(text)
+        said = when {
+            text == null -> tr("The clipboard is empty.")
+            added == null -> tr("What’s on the clipboard isn’t a journal exported from here or from PsychonautWiki Journal.")
+            else -> addedLine(added)
         }
     }
 
@@ -160,12 +182,12 @@ fun SettingsScreen() {
         item(key = "journal") {
             Column {
                 SectionTitle(tr("Journal"))
-                SettingsRow(0, 4, tr("Export the journal"), value = if (doses == 1) tr("1 dose") else tr("{0} doses", doses)) { export.launch("oyama-journal.json") }
-                SettingsRow(1, 4, tr("Import a journal")) { import.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
-                SettingsRow(2, 4, tr("Migrate from Oyama Journal Web"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("migrate")) }
-                SettingsRow(3, 4, tr("Delete the journal"), danger = true) { if (doses > 0) asking = "journal" }
-                val up = lift()
-                AnimatedContent(said, transitionSpec = { riseThrough(up) }, label = "said") { line ->
+                SettingsRow(0, 5, tr("Export the journal"), value = if (doses == 1) tr("1 dose") else tr("{0} doses", doses)) { export.launch("oyama-journal.json") }
+                SettingsRow(1, 5, tr("Import a journal")) { import.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
+                SettingsRow(2, 5, tr("Paste a journal")) { paste() }
+                SettingsRow(3, 5, tr("Migrate from Oyama Journal Web"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("migrate")) }
+                SettingsRow(4, 5, tr("Delete the journal"), danger = true) { if (doses > 0) asking = "journal" }
+                AnimatedContent(said, transitionSpec = { settleThrough() }, label = "said") { line ->
                     Footnote(line ?: tr("Stored only on this device. Export it to keep a copy."), Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
                 }
             }

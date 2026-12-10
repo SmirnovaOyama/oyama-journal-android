@@ -218,7 +218,7 @@ fun Page(
     fab: (@Composable () -> Unit)? = null,
     state: LazyListState = rememberLazyListState(),
     pinned: (@Composable () -> Unit)? = null,
-    /** What the page is showing, when that can change under the same title (a tab of its own, an answer): each new one rises into place. */
+    /** What the page is showing, when that can change under the same title (a tab of its own, an answer): each new one fades in where it stands. */
     arrive: Any? = null,
     content: LazyListScope.() -> Unit,
 ) {
