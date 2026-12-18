@@ -321,13 +321,16 @@ fun StackedBars(
     modifier: Modifier = Modifier,
     count: (Int) -> String = { n -> if (n == 1) tr("1 session") else tr("{0} sessions", n) },
     empty: String = tr("Nothing logged"),
+    /** Given, the column read is told to the page, which says it in its own words: no line is written above the chart. */
+    onRead: ((Int?) -> Unit)? = null,
 ) {
     var sel by remember(buckets.size) { mutableStateOf<Int?>(null) }
+    if (onRead != null) LaunchedEffect(sel, buckets.size) { onRead(sel) }
     val most = max(1, buckets.maxOfOrNull { it.total } ?: 1)
     val every = if (buckets.size > 16) ceil(buckets.size / 8.0).toInt() else 1
     val muted = m.onSurfaceVariant
     Column(modifier) {
-        Box(Modifier.heightIn(min = 44.dp).padding(bottom = 8.dp)) {
+        if (onRead == null) Box(Modifier.heightIn(min = 44.dp).padding(bottom = 8.dp)) {
             val b = sel?.let { buckets.getOrNull(it) }
             if (b == null) T(idle, Type.caption, muted)
             else Column {

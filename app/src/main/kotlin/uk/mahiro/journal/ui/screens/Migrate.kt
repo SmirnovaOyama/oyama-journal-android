@@ -43,7 +43,7 @@ import uk.mahiro.journal.ui.tabular
 
 private val STEPS = listOf(
     "On https://journal.mahiro.uk in the browser that holds your journal, Settings has “Export the journal”.",
-    "It saves one file, oyama-journal.json, with your doses, weighings, HRT records, medicines, limits and products.",
+    "It saves one file, oyama-journal.json, with your doses, weighings, blood levels, medicines, limits and products.",
     "Chosen here, the file is added to what this app already has. Nothing is replaced, and a dose already here isn’t added twice.",
 )
 

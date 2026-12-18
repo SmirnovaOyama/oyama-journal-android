@@ -100,7 +100,7 @@ sealed interface Screen {
     data class OwnUnit(val id: String? = null, val substance: String? = null, val name: String? = null, val route: String? = null) : Screen
     /** Something the catalogue doesn't have, described by the reader: by its name, or new. */
     data class OwnSubstance(val name: String?) : Screen
-    /** One of the safer-use guides, or with none named, the list of them. */
+    /** One of Safer use's topics, or with none named, the list of them. */
     data class Guide(val which: String? = null) : Screen
 }
 

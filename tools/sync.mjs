@@ -8,6 +8,7 @@
 //   src/lib/journal.ts              → gen/Tokens.kt    (the curves' colours)
 //   src/lib/care.ts,
 //   src/components/CareNote.tsx     → gen/Care.kt      (the kind note, and who to call)
+//   src/lib/cnControlled.ts         → gen/CnControlled.kt (what is controlled in mainland China)
 //   src/lib/zh-*.ts                 → assets/words/*.json
 //   public/app-icon-512-maskable.png → res/drawable-nodpi (the launcher's picture)
 //   public/essay-*.jpg              → res/drawable-nodpi (the essay's two pictures)
@@ -267,6 +268,20 @@ function literal(src, name) {
     throw new Error(`no end to ${name}`);
 }
 
+/** The substances controlled in mainland China, by id: the set the site's own script writes into lib/cnControlled.ts. */
+function cnControlled() {
+    const ids = JSON.parse(read('src/lib/cnControlled.ts').match(/CN_CONTROLLED[^=]*=\s*new Set\((\[[^\]]*\])\)/)[1]);
+    if (!ids.length) throw new Error('no substances in src/lib/cnControlled.ts');
+    return `// Made by tools/sync.mjs from src/lib/cnControlled.ts. Don't edit.
+package uk.mahiro.journal.gen
+
+/** Substances controlled in mainland China (${ids.length}). */
+val CN_CONTROLLED: Set<String> = setOf(
+${ids.map(id => `    ${kstr(id)},`).join('\n')}
+)
+`;
+}
+
 function care() {
     const lib = read('src/lib/care.ts');
     const note = read('src/components/CareNote.tsx');
@@ -370,6 +385,7 @@ fs.writeFileSync(path.join(ktDir, 'Tokens.kt'), tokens());
 fs.writeFileSync(path.join(ktDir, 'MixRules.kt'), await mixRules());
 fs.writeFileSync(path.join(ktDir, 'Drawings.kt'), await drawings());
 fs.writeFileSync(path.join(ktDir, 'Care.kt'), care());
+fs.writeFileSync(path.join(ktDir, 'CnControlled.kt'), cnControlled());
 // The site's own icon, drawn to the edges: res/mipmap-anydpi-v26 sets it
 // inside the launcher's mask.
 fs.mkdirSync(path.join(out, 'res/drawable-nodpi'), { recursive: true });

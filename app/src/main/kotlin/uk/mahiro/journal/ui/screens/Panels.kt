@@ -194,118 +194,10 @@ private fun Chevron() = Glyph("chevron-right", 20.dp, m.onSurfaceVariant)
 
 /** A big number with what it counts beside it. */
 @Composable
-private fun Figure(value: String, about: String, modifier: Modifier = Modifier) {
+fun Figure(value: String, about: String, modifier: Modifier = Modifier) {
     Column(modifier) {
         T(value, Type.titleMd.tabular, maxLines = 1)
         T(about, Type.caption, m.onSurfaceVariant)
-    }
-}
-
-/* ── stats ──────────────────────────────────────────────────────────── */
-
-private class Tally(val name: String) {
-    var sessions = 0
-    var n = 0
-    var sum = 0.0
-    var unit = ""
-    var mixed = false
-    var last = 0L
-}
-
-@Composable
-fun StatsPanel(now: Long, modifier: Modifier = Modifier) {
-    val nav = LocalNav.current
-    var range by rememberSaveable { mutableStateOf("365") }
-    // The reader's own: what someone else took is no part of their figures.
-    val all = Journal.data.ingestions.own()
-    val days = when (range) { "30" -> 30; "365" -> 365; else -> 0 }
-    val from = if (days > 0) now - days * DAY else 0L
-    val sessions = remember(all, from, now) { ownSessions(all).filter { it.start >= from && it.start <= now + DAY } }
-    val rows = remember(sessions, all, from) {
-        val t = LinkedHashMap<String, Tally>()
-        for (s in sessions) for (x in substancesOf(s)) t.getOrPut(x) { Tally(substanceName(x)) }.sessions++
-        for (i in all) {
-            if (i.t < from || i.t > now + DAY) continue
-            val r = t[i.substance] ?: continue
-            r.n++
-            if (i.dose != null) {
-                if (r.sum != 0.0 && r.unit != i.unit) r.mixed = true
-                r.sum += i.dose
-                r.unit = i.unit
-            }
-            r.last = max(r.last, i.t)
-        }
-        t.entries.sortedWith(compareByDescending<Map.Entry<String, Tally>> { it.value.sessions }.thenByDescending { it.value.last }).map { it.key to it.value }
-    }
-    val colors = Journal.data.colors
-    val order = rows.map { it.first }
-    val buckets = remember(sessions, range, now, order, colors) { bucketsOf(sessions, range, now, { Journal.color(it) }, order) }
-    val words = mapOf("30" to "in the last 30 days", "365" to "in the last 12 months", "all" to "in all")
-
-    Column(modifier) {
-        Segmented(listOf("30" to tr("30 days"), "365" to tr("12 months"), "all" to tr("All")), range) { range = it }
-        Gap(16.dp)
-        Block {
-            T(tr("Sessions"), Type.smStrong, m.onSurfaceVariant)
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Odometer(sessions.size.toDouble(), 0, Type.display.tabular)
-                T(trNamed("{sessions} {range}", "sessions" to tr(if (sessions.size == 1) "session" else "sessions"), "range" to trSense(words[range]!!, "range")), Type.sm, m.onSurfaceVariant, Modifier.padding(bottom = 6.dp))
-            }
-            StackedBars(
-                buckets,
-                names = { k -> rows.firstOrNull { it.first == k }?.second?.name ?: k },
-                idle = tr(if (range == "30") "One bar per day. Tap a bar for details." else "One bar per month. Tap a bar for details."),
-                modifier = Modifier.padding(top = 12.dp),
-            )
-        }
-        val top = rows.take(5)
-        val most = top.firstOrNull()
-        if (most != null) {
-            SectionTitle(tr("Most used"))
-            Block {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    T(most.second.name, Type.titleMd, modifier = Modifier.weight(1f), maxLines = 1)
-                    Molecule(most.first, 44.dp)
-                }
-                Gap(8.dp)
-                for ((k, r) in top) {
-                    Row(
-                        // The pressed wash reaches a little past the words on both sides, which stay in line with the title.
-                        Modifier.layout { measurable, constraints ->
-                            val out = 10.dp.roundToPx()
-                            val p = measurable.measure(constraints.copy(maxWidth = constraints.maxWidth + 2 * out, minWidth = 0))
-                            layout(constraints.maxWidth, p.height) { p.place(-out, 0) }
-                        }.clip(RoundedCornerShape(10.dp)).clickable { nav.push(Screen.History(k)) }.padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        T(r.name, Type.caption, m.onSurfaceVariant, Modifier.width(104.dp), maxLines = 1)
-                        ShareBar(r.sessions.toDouble() / most.second.sessions, Journal.color(k), Modifier.weight(1f))
-                        T(r.sessions.toString(), Type.caption.tabular, m.onSurfaceVariant, Modifier.width(24.dp))
-                    }
-                }
-            }
-        }
-        if (rows.isNotEmpty()) {
-            SectionTitle(tr("Substances"))
-            rows.forEachIndexed { k, (id, r) ->
-                Segment(
-                    k, rows.size,
-                    onClick = { nav.push(Screen.History(id)) },
-                    leading = { Molecule(id, 36.dp) },
-                    supporting = { T(tr("{0}, last {1}", if (r.sessions == 1) tr("1 session") else tr("{0} sessions", r.sessions), tr("{0} ago", since(r.last, now))), Type.sm) },
-                    trailing = {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (r.sum != 0.0 && !r.mixed) T("${fmtDose(r.sum)} ${unitText(r.unit)}", Type.sm.tabular)
-                            Chevron()
-                        }
-                    },
-                ) { T(r.name, maxLines = 1) }
-            }
-        } else {
-            Gap(16.dp)
-            T(tr("Nothing logged in this period."), Type.sm, m.onSurfaceVariant, Modifier.padding(horizontal = 16.dp))
-        }
     }
 }
 
@@ -351,6 +243,7 @@ fun HistoryScreen(id: String) {
                 }
             }
         }
+        item(key = "interval") { SubstanceInterval(id, now) }
         item(key = "limits") { LimitEditor(id, sameUnit) }
         if (!oneRoute) {
             item(key = "routes") {
@@ -441,9 +334,9 @@ fun LimitEditor(id: String, usual: String?) {
 /* ── tolerance ──────────────────────────────────────────────────────── */
 
 @Composable
-private fun zones() = listOf(Zone(0.0, c.tierLight), Zone(25.0, c.tierCommon), Zone(50.0, c.tierStrong), Zone(75.0, c.tierHeavy))
+fun zones() = listOf(Zone(0.0, c.tierLight), Zone(25.0, c.tierCommon), Zone(50.0, c.tierStrong), Zone(75.0, c.tierHeavy))
 
-private fun zoneOf(z: List<Zone>, pct: Double) = z.lastOrNull { pct >= it.from } ?: z.first()
+fun zoneOf(z: List<Zone>, pct: Double) = z.lastOrNull { pct >= it.from } ?: z.first()
 
 @Composable
 fun TolerancePanel(now: Long, modifier: Modifier = Modifier) {
@@ -677,7 +570,7 @@ private fun LevelCalendar(steps: List<uk.mahiro.journal.core.Step>, tol: Tol, ti
 /* ── weight ─────────────────────────────────────────────────────────── */
 
 private const val KG_PER_LB = 0.45359237
-private fun toUnit(kg: Double, u: String) = if (u == "lb") kg / KG_PER_LB else kg
+fun toUnit(kg: Double, u: String) = if (u == "lb") kg / KG_PER_LB else kg
 private fun fromUnit(n: Double, u: String) = if (u == "lb") n * KG_PER_LB else n
 private fun fmtW(kg: Double, u: String) = "%.1f".format(Words.locale, (toUnit(kg, u) * 10).roundToInt() / 10.0)
 
@@ -775,7 +668,7 @@ private fun WeightSheet(unit: String, editing: WeightEntry?, onDone: () -> Unit)
 }
 
 /** A smooth line that never swings above or below its points (monotone cubic, Fritsch–Carlson). */
-private fun smoothPath(pts: List<Offset>): Path {
+fun smoothPath(pts: List<Offset>): Path {
     val p = Path()
     val n = pts.size
     if (n == 0) return p
@@ -794,16 +687,18 @@ private fun smoothPath(pts: List<Offset>): Path {
     return p
 }
 
-private fun niceStep(raw: Double): Double {
+fun niceStep(raw: Double): Double {
     val p = 10.0.pow(floor(log10(raw)))
     val f = raw / p
     return (if (f <= 1) 1.0 else if (f <= 2) 2.0 else if (f <= 5) 5.0 else 10.0) * p
 }
 
-/** Every weighing on a smooth line up to today; another range or unit slides and rescales it. Read by sliding along it. */
+/** Every weighing on a smooth line up to today; another range or unit slides and rescales it. Read by sliding along it.
+ *  Given a range in days (0 is everything), it follows that one and offers no choice of its own: on Overview the page's range sets it. */
 @Composable
-private fun WeightChart(weights: List<WeightEntry>, unit: String, modifier: Modifier = Modifier) {
-    var range by rememberSaveable { mutableStateOf(90) }
+fun WeightChart(weights: List<WeightEntry>, unit: String, modifier: Modifier = Modifier, given: Int? = null) {
+    var own by rememberSaveable { mutableStateOf(90) }
+    val range = given ?: own
     val now = remember { System.currentTimeMillis() }
     val t1 = max(now, weights.last().time.toLong())
     val vals = weights.map { toUnit(it.kg, unit) }
@@ -828,7 +723,7 @@ private fun WeightChart(weights: List<WeightEntry>, unit: String, modifier: Modi
     val edge = m.outlineVariant
     val small = Type.caption
     Column(modifier) {
-        Segmented(listOf(30 to tr("{0} d", 30), 90 to tr("{0} d", 90), 365 to tr("1 y"), 0 to tr("All")), range) { range = it }
+        if (given == null) Segmented(listOf(30 to tr("{0} d", 30), 90 to tr("{0} d", 90), 365 to tr("1 y"), 0 to tr("All")), range) { own = it }
         Canvas(Modifier.fillMaxWidth().height(188.dp).padding(top = 8.dp).scrubbing(scrub)) {
             val s = 1.dp.toPx()
             val w = size.width

@@ -2,6 +2,11 @@
 
 package uk.mahiro.journal.ui.screens
 
+import uk.mahiro.journal.core.cnControlled
+import uk.mahiro.journal.core.cnHidesDose
+import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -305,7 +310,20 @@ fun SubstanceScreen(id: String) {
         if (learn) item(key = "learn") {
             T(tr("Here to read about, not to log: there’s no dose of it to measure and no curve to draw."), Type.sm, m.onSurfaceVariant, Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
         }
-        if (!reference && !learn) {
+        // Controlled in mainland China: in Chinese, no doses and no measuring in a liquid
+        // unless the reader has ticked the disclaimer (core/CnControlled.kt).
+        val cnHidden = cnHidesDose(detail.id)
+        if (!reference && !learn && cnHidden) item(key = "cn-hidden") {
+            Column {
+                SectionTitle(tr("How much"))
+                Block {
+                    T(tr("Doses aren’t shown for a controlled substance."), Type.sm)
+                    CnDoseAsk(Modifier.padding(top = 12.dp))
+                    Btn(tr("Check what it mixes with"), Modifier.padding(top = 12.dp), BtnKind.Tonal, icon = "mix") { nav.show(Screen.Mix(listOf(detail.id))) }
+                }
+            }
+        }
+        if (!reference && !learn && !cnHidden) {
             item(key = "how-much") {
                 Column {
                     SectionTitle(tr("How much"))
@@ -335,8 +353,10 @@ fun SubstanceScreen(id: String) {
             item(key = "duration") { Duration(time, wording, "${detail.id}-$roa") }
             mixing(detail, mix, onOpen = { other -> nav.show(Screen.Mix(listOf(detail.id, other))) })
         }
-        // What to keep in mind with it, whatever its doses: the guides that bear on its kind and on the route chosen.
-        if (!reference && !learn) item(key = "safer-use") { GuideLinks(detail.category, roa == "Insufflated") }
+        // What to keep in mind with it, whatever its doses.
+        if (!reference && !learn) item(key = "safer-use") {
+            Segment(0, 1, Modifier.padding(top = 12.dp), onClick = { nav.push(Screen.Guide()) }, leading = { Glyph("shield", 28.dp, m.primary, stroke = 1.6f) }, trailing = { Glyph("chevron-right", 20.dp, m.onSurfaceVariant) }) { T(tr("Safer use")) }
+        }
         more(detail, entry)
     }
 }
@@ -360,7 +380,9 @@ private fun Header(detail: Detail, entry: Entry?) {
     val drawing by produceState(Catalogue.drawingIfLoaded(detail.id), detail.id) { value = withContext(Dispatchers.IO) { Catalogue.drawing(detail.id) } }
     val aliases = remember(detail, Words.lang) {
         val own = aliasList(detail.aliases).filter { squash(it) != squash(detail.name) }
-        if (Words.isZh && nameOf(detail) != detail.name) listOf(detail.name) + own else own
+        // Controlled in mainland China: in Chinese, no street names, only the name it has in English.
+        if (Words.isZh && cnControlled(detail.id)) listOfNotNull(detail.name.takeIf { squash(nameOf(detail)) != squash(it) })
+        else if (Words.isZh && nameOf(detail) != detail.name) listOf(detail.name) + own else own
     }
     Block(padding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -385,6 +407,7 @@ private fun Header(detail: Detail, entry: Entry?) {
                         modifier = Modifier.padding(top = 2.dp),
                     ) { T(tr("CAS {0}", cas), Type.caption.tabular, m.onSurfaceVariant) }
                 }
+                if (cnControlled(detail.id)) T(tr("Controlled in mainland China"), Type.caption, m.onSurface, Modifier.padding(top = 2.dp))
             }
         }
         val d = drawing
@@ -422,6 +445,34 @@ private fun LastLogged(detail: Detail) {
         if (since < 2880) tr("{0} ago", formatMinutes(since)) else tr("on {0}", DateFormat.getDateInstance(DateFormat.MEDIUM, Words.locale).format(Date(last.t))),
     )
     T(line, Type.sm, if (still) c.warning else m.onSurfaceVariant, Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+}
+
+/** Under "doses aren't shown", the way to see them anyway (components/CnDoseAsk.tsx): a disclaimer
+ *  to tick before the doses of controlled substances are shown on this device. */
+@Composable
+private fun CnDoseAsk(modifier: Modifier = Modifier) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    var agreed by rememberSaveable { mutableStateOf(false) }
+    Column(modifier) {
+        if (!open) Btn(tr("Show doses"), kind = BtnKind.Text) { open = true }
+        uk.mahiro.journal.ui.Disclosure(open) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                T(tr("This substance is controlled in mainland China. The doses are compiled from published literature and harm reduction sources for scientific research only. They are not medical advice, and they do not mean that using it is lawful or safe."), Type.sm)
+                T(tr("Individual differences, tolerance, interactions with other drugs and unknown purity can each change the actual risk considerably."), Type.sm)
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).toggleable(agreed, role = Role.Checkbox) { agreed = it }.padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Checkbox(checked = agreed, onCheckedChange = null)
+                    T(tr("I have read this statement, understand the legal and health risks involved, and will use this information for scientific research only."), Type.sm, modifier = Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Btn(tr("Show doses"), enabled = agreed) { Store.chooseCnDoses(true) }
+                    Btn(tr("Cancel"), kind = BtnKind.Outlined) { open = false }
+                }
+            }
+        }
+    }
 }
 
 private val FROM = Regex("^(From\\s+(the\\s+)?|出自\\s*|資料來自\\s*|资料来自\\s*)", RegexOption.IGNORE_CASE)
@@ -752,6 +803,18 @@ private fun LazyListScope.more(detail: Detail, entry: Entry?) {
     }
     if (safety.isNotEmpty()) folds += FoldSpec(tr("Safety"), "shield", safety.joinToString(tr(". ")) { (k, v) -> tr("{0}: {1}", k, v.trimEnd().trimEnd('.', '。')) }) {
         Facts(safety.map { Triple(it.first, it.second, null) })
+    }
+    // What a medicine's own label warns of, in full (gabapentin's, from its leaflet).
+    detail.labelWarnings?.takeIf { it.isNotEmpty() }?.let { label ->
+        folds += FoldSpec(tr("Label"), "leaflet", firstSentence(dataText(label.first().text))) {
+            Advisories(
+                label.mapIndexed { i, w ->
+                    // The source is said once, under the last of the lines it gave.
+                    val last = i == label.lastIndex || label[i + 1].source != w.source
+                    Advice(dataText(w.text), source = if (last) dataText(w.source).trim().replace(FROM, "").trimEnd('.', '。').ifEmpty { null } else null, url = w.url.ifEmpty { null })
+                },
+            )
+        }
     }
     detail.availability?.takeIf { it.isNotEmpty() }?.let { places ->
         folds += FoldSpec(tr("Where it’s sold"), "house", places.joinToString(tr(", ")) { dataText(it.where) }) {

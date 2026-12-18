@@ -17,6 +17,7 @@ checkout on this machine and writes `app/build/web/`:
 | `src/lib/mix.ts`, `traits.ts` | `gen/MixRules.kt`: what is made of a pair |
 | `src/components/Doodle.tsx`, `icons/glyphs.ts` | `gen/Drawings.kt`: the hand-drawn icons |
 | `src/lib/care.ts`, `src/components/CareNote.tsx` | `gen/Care.kt`: the kind note and the support lines |
+| `src/lib/cnControlled.ts` | `gen/CnControlled.kt`: what is controlled in mainland China |
 | `src/lib/zh-*.ts` | `assets/words/*.json`: 正體 and 简体 |
 | `public/data` | `assets/data`, and every structure drawn by `src/lib/molsvg.ts` into `assets/mol` |
 | `public/app-icon-512-maskable.png` | the launcher icon |
@@ -73,8 +74,8 @@ it on a GitHub release.
 
 ## Checking the port
 
-The search, the mix checker, the course of a dose and the words are ported to
-Kotlin. `tools/expected.mjs` runs the site's own code and writes down what it
+The search, the mix checker, the course of a dose, how often a substance is
+used, the drug levels' ranges and the words are ported to Kotlin. `tools/expected.mjs` runs the site's own code and writes down what it
 answers; the unit tests hold the Kotlin to it.
 
 ```bash
@@ -85,24 +86,40 @@ node tools/expected.mjs build/expected.json
 ## What is in it
 
 The intro, search, kinds, a substance's page (doses on the scale, course,
-effects, combinations, sources), the mix checker, the journal (sessions with
-their live chart, the dose form with its warnings, ratings and notes), saved,
-settings (language, appearance, body weight, export and import) and the
+effects, combinations, a medicine's label warnings, sources), the mix
+checker, the journal, saved, settings (language, appearance, body weight,
+export and import), Safer use with its nasal spray calculator, and the
 emergency page.
+
+The journal has the site's tabs: Overview (the session going on, sessions
+over 30 days, 12 months or all, a card a substance with its tolerance and
+how often it's used lately, and the weight), Log (every session as a list,
+on a calendar or on a map), Tolerance, Weight, and Drug levels once it is
+turned on in Settings, Features. A session's page has its chart, doses,
+feelings, rating, combinations, name and place; a place can be pinned to
+where the phone is, to about a hundred metres. The app asks for no
+network access, so the map draws the pins on a ruled ground without the
+site's OpenStreetMap tiles.
+
+In Chinese, the doses of substances controlled in mainland China are shown
+only after the disclaimer on a substance's page is ticked, as on the site.
 
 ## Moving from the website
 
 There is no account in the app. A journal kept at journal.mahiro.uk comes
 over as the file that site exports (Settings, Migrate from Oyama Journal
-Web): doses, weighings, HRT records, medicines, limits and products.
+Web): doses, weighings, blood levels, medicines, limits and products. Files
+from PsychonautWiki Journal and PsyLog are read too.
 
 ## What is not, yet
 
 - The site's account and its sync between devices.
 - Sharing a session with someone watching, and watching someone else's.
-- The HRT tracker's calibration to blood tests, its plan and its supplies.
+- The session going on shown full screen for others, and the site's
+  two-pane layouts for wide screens.
 
-The journal reads and writes the same export file as the site.
+The journal reads and writes the same export file as the site. The site took
+its HRT tab out; what a file holds of it is carried along untouched.
 
 ## Material 3 version
 

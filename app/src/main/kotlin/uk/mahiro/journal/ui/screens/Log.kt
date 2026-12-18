@@ -60,6 +60,7 @@ import uk.mahiro.journal.core.clockOf
 import uk.mahiro.journal.core.convertAmount
 import uk.mahiro.journal.core.dayLabel
 import uk.mahiro.journal.core.doseText
+import uk.mahiro.journal.core.cnHidesDose
 import uk.mahiro.journal.core.fmtAmount
 import uk.mahiro.journal.core.isPerKg
 import uk.mahiro.journal.core.logWarnings
@@ -132,7 +133,7 @@ private val STOMACH_SHORT = mapOf("quarter" to "¼", "half" to "½")
 /** How long a dose can be said to have taken, at a tap; any other length is given by the clock. */
 private val SPANS = listOf(15.0, 30.0, 60.0, 120.0)
 
-internal val STOMACH_WORDS = mapOf("empty" to "Empty", "quarter" to "A quarter full", "half" to "Half full", "full" to "Full", "very full" to "Very full")
+internal val STOMACH_WORDS = mapOf("empty" to "Empty", "quarter" to "A quarter full", "half" to "Half full", "full" to "Full", "very" to "Very full")
 
 /** When a dose was taken, as the form says it: Now, Today 21:30, Yesterday 23:10, or the day. */
 private fun whenLabel(t: Long, now: Long, following: Boolean): String {
@@ -158,7 +159,12 @@ fun LogScreen(args: Screen.Log) {
     var custom by rememberSaveable { mutableStateOf(editing?.takeIf { it.substance !in Catalogue.byId }?.let { it.name.ifEmpty { it.substance } } ?: "") }
     var q by rememberSaveable { mutableStateOf("") }
     var route by rememberSaveable { mutableStateOf(editing?.route ?: args.route ?: "") }
-    var amount by rememberSaveable { mutableStateOf((editing?.let { if (it.per != null && Person.unit(it.per) != null) it.count else it.dose } ?: args.dose)?.let { num(it) } ?: "") }
+    // What was weighed: with a purity, the dose kept is the pure part of it.
+    var amount by rememberSaveable {
+        mutableStateOf(
+            (editing?.let { if (it.per != null && Person.unit(it.per) != null) it.count else if (it.dose != null && it.purity != null && it.purity > 0) sig(it.dose * 100 / it.purity, 6) else it.dose } ?: args.dose)?.let { num(it) } ?: "",
+        )
+    }
     var unit by rememberSaveable { mutableStateOf(editing?.unit ?: args.unit ?: "") }
     var estimate by rememberSaveable { mutableStateOf(editing?.estimate ?: false) }
     // Until a time is chosen, a new dose is taken now, whenever the button is pressed.
@@ -179,8 +185,8 @@ fun LogScreen(args: Screen.Log) {
     // "" is the reader; anyone else by the name they're logged under.
     var who by rememberSaveable { mutableStateOf(editing?.who ?: "") }
     var naming by rememberSaveable { mutableStateOf(false) }
-    var purity by rememberSaveable { mutableStateOf("") }
-    var impure by rememberSaveable { mutableStateOf(false) }
+    var purity by rememberSaveable { mutableStateOf(editing?.purity?.let { num(it) } ?: "") }
+    var impure by rememberSaveable { mutableStateOf(editing?.purity != null) }
     val taker = who.trim().ifEmpty { null }
 
     val entry = substance?.let { Catalogue.byId[it] }
@@ -215,8 +221,11 @@ fun LogScreen(args: Screen.Log) {
     // What was typed: an amount, or so many of a unit of the reader's own, which comes to an amount.
     val typed = decimal(amount)
     val own = Person.unit(per)?.takeIf { it.substance == key }
-    val dose = if (own == null) typed else if (typed != null && own.each != null) typed * own.each else null
-    val doseOk = amount.isBlank() || typed != null
+    // How much of what was weighed is the substance itself, where that was said.
+    val asked = impure && own == null && MASS.matches(unit) && purity.isNotBlank()
+    val pct = if (asked) decimal(purity)?.takeIf { it > 0 && it <= 100 } else null
+    val dose = if (own == null) (if (typed != null && pct != null) sig(typed * pct / 100, 6) else typed) else if (typed != null && own.each != null) typed * own.each else null
+    val doseOk = (amount.isBlank() || typed != null) && (!asked || pct != null)
     val give = decimal(spread)?.takeIf { it > 0 }
     val weight = Store.weightKg
     val inRowUnit = if (row != null && dose != null) convertAmount(dose, unit, row.unit, weight) else null
@@ -239,7 +248,7 @@ fun LogScreen(args: Screen.Log) {
     // What this person took of it before, by this route: an amount is one tap away.
     val before = remember(all, key, route, taker) {
         all.takenBy(taker).filter { it.substance == key && it.route == route && it.dose != null && it.per == null && it.id != editing?.id }
-            .sortedByDescending { it.time }.map { it.dose!! to it.unit }.distinct().take(4)
+            .sortedByDescending { it.time }.map { Triple(if (it.purity != null && it.purity > 0) sig(it.dose!! * 100 / it.purity, 6) else it.dose!!, it.unit, it.purity) }.distinct().take(5)
     }
     val mine = if (key.isEmpty()) emptyList() else Person.unitsFor(key, route)
     /** Taken over so many minutes from its start, or (null) all at once. A dose still open-ended as "now" is pinned to this moment. */
@@ -262,6 +271,7 @@ fun LogScreen(args: Screen.Log) {
             route = route,
             dose = dose,
             unit = unit,
+            purity = pct?.takeIf { it < 100 && dose != null },
             estimate = (estimate || own?.estimate == true) && dose != null,
             time = (chosen ?: System.currentTimeMillis()).toDouble(),
             note = note.trim().ifEmpty { null },
@@ -411,7 +421,9 @@ fun LogScreen(args: Screen.Log) {
                         else tr("{0} {1} in all, {2} in each", fmtDose(dose), unitText(own.of), fmtDose(own.each)),
                         Type.caption.tabular, m.onSurfaceVariant, Modifier.padding(top = 4.dp),
                     )
-                    if (row?.segments != null && own != null) AmountRail(row, inRowUnit, Modifier.padding(top = 12.dp), sugar = detail?.id == "glucose" || detail?.id == "sugar", quiet = true)
+                    // In Chinese, a controlled substance's scale is kept back with its doses.
+                    if (cnHidesDose(entry?.id)) Unit
+                    else if (row?.segments != null && own != null) AmountRail(row, inRowUnit, Modifier.padding(top = 12.dp), sugar = detail?.id == "glucose" || detail?.id == "sugar", quiet = true)
                     else if (row?.segments != null) AmountRail(
                         row, inRowUnit, Modifier.padding(top = 12.dp),
                         sugar = detail?.id == "glucose" || detail?.id == "sugar",
@@ -434,12 +446,14 @@ fun LogScreen(args: Screen.Log) {
                         Footnote(tr("Doses for this are per kilogram. With your body weight set in Settings, you can see how this amount compares."), Modifier.padding(top = 8.dp))
                     }
                     if (before.isNotEmpty() && own == null) {
-                        T(tr("Taken before"), Type.caption, m.onSurfaceVariant, Modifier.padding(top = 12.dp))
+                        T(tr("Previous doses"), Type.caption, m.onSurfaceVariant, Modifier.padding(top = 12.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            for ((d, u) in before) Chip("${fmtDose(d)} ${unitText(u)}", on = typed == d && unit == u) {
+                            for ((d, u, pure) in before) Chip("${fmtDose(d)} ${unitText(u)}" + (pure?.let { " ${num(it)}%" } ?: ""), on = typed == d && unit == u && pct == pure) {
                                 focus.clearFocus()
                                 amount = num(d)
                                 unit = u
+                                purity = pure?.let { num(it) } ?: ""
+                                impure = pure != null
                             }
                         }
                     }
@@ -462,13 +476,12 @@ fun LogScreen(args: Screen.Log) {
                         AssistChip(onClick = { nav.push(Screen.OwnUnit(substance = key, name = entry?.name ?: custom.trim(), route = route)) }, label = { T(tr("A unit of your own"), Type.label) }, leadingIcon = { Glyph("plus", 18.dp) })
                         if (own == null && MASS.matches(unit)) AssistChip(onClick = { impure = !impure }, label = { T(tr("It isn’t pure"), Type.label) }, leadingIcon = { Glyph("labs", 18.dp) })
                     }
-                    // What to weigh out of something that's only partly the substance, to get the amount typed.
+                    // Something only partly the substance: the amount is what was weighed, and its pure part is what's kept.
                     uk.mahiro.journal.ui.Disclosure(impure && own == null && MASS.matches(unit)) {
                         Column {
-                            Field(purity, { t -> if (AMOUNT.matches(t)) purity = t }, tr("Purity"), Modifier.fillMaxWidth(), placeholder = tr("How pure it is"), suffix = "%", keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal), bare = true)
-                            val pct = decimal(purity)?.takeIf { it > 0 && it <= 100 }
-                            if (pct != null && dose != null && dose > 0) T(
-                                tr("To take {0} {2}, weigh out {1} {2} of it.", fmtAmount(dose), fmtAmount(dose * 100 / pct), unitText(unit)),
+                            Field(purity, { t -> if (AMOUNT.matches(t)) purity = t }, tr("Purity"), Modifier.fillMaxWidth(), placeholder = "100", suffix = "%", keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal), bare = true)
+                            if (pct != null && pct < 100 && dose != null) T(
+                                tr("{0} {1} of it is the substance itself, and that is what’s logged.", fmtAmount(dose), unitText(unit)),
                                 Type.caption.tabular, m.onSurfaceVariant, Modifier.padding(top = 4.dp),
                             )
                         }
@@ -699,3 +712,6 @@ private fun LastTimeNote(last: LastTime, modifier: Modifier = Modifier, onOpen: 
         Btn(tr("Open session"), Modifier.padding(top = 4.dp), BtnKind.Text, onClick = onOpen)
     }
 }
+
+/** A number to so many significant figures, as the site's toPrecision keeps an amount worked out from a purity. */
+private fun sig(x: Double, figures: Int): Double = if (x == 0.0 || !x.isFinite()) x else java.math.BigDecimal(x).round(java.math.MathContext(figures)).toDouble()

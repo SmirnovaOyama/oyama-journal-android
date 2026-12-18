@@ -7,6 +7,10 @@ import org.junit.Assert.assertTrue
 import uk.mahiro.journal.core.ChartDose
 import uk.mahiro.journal.core.Course
 import uk.mahiro.journal.core.Ingestion
+import uk.mahiro.journal.core.JournalData
+import uk.mahiro.journal.core.gathered
+import uk.mahiro.journal.core.parted
+import uk.mahiro.journal.gen.Tok
 import uk.mahiro.journal.core.Wording
 import uk.mahiro.journal.core.later
 import uk.mahiro.journal.core.levelAt
@@ -171,5 +175,53 @@ class ImportTest {
         assertEquals(0.0, levelAt(once, 300.0 * minute), 0.0)
         assertTrue(levelAt(slow, 300.0 * minute) > 0.0)
         assertEquals(0.0, levelAt(slow, 361.0 * minute), 0.0)
+    }
+
+    /* The site keeps other people's doses in a list of their own; here they sit among the rest, each
+       with its `who`. A file is read into the one shape and written back out in the other. */
+    @Test
+    fun othersAreGatheredOnTheWayInAndPartedOnTheWayOut() {
+        val mine = Ingestion(id = "a", substance = "mdma", route = "Oral", time = 1000.0, stomach = "very full")
+        val theirs = Ingestion(id = "b", substance = "mdma", route = "Oral", time = 2000.0, who = " Ana ")
+        val file = JournalData(ingestions = listOf(mine), others = listOf(theirs, theirs.copy(id = "c", who = null)), colors = mapOf("mdma" to "oklch(62% 0.12 150)", "lsd" to "#123456"))
+        val kept = gathered(file)
+        assertEquals(listOf("a", "b"), kept.ingestions.map { it.id })
+        assertEquals("Ana", kept.ingestions[1].who)
+        assertTrue(kept.others.isEmpty())
+        // "very full" is "very" now, and a colour the palette no longer has is the one that took its place.
+        assertEquals("very", kept.ingestions[0].stomach)
+        assertEquals(Tok.curveNames[2], kept.colors["mdma"])
+        assertEquals("#123456", kept.colors["lsd"])
+        val out = parted(kept)
+        assertEquals(listOf("a"), out.ingestions.map { it.id })
+        assertEquals(listOf("b"), out.others.map { it.id })
+        // A journal with nobody else's doses is left as it is.
+        val alone = JournalData(ingestions = listOf(mine.copy(stomach = "full")))
+        assertTrue(gathered(alone) === alone)
+        assertTrue(parted(alone) === alone)
+    }
+
+    /* The newer Journal, and PsyLog after it: names without underscores, a unit's number written as
+       text, and a unit that names its substance only in its first dose component. */
+    @Test
+    fun readsTheNewerShape() {
+        val text = """
+            {"experiences":[{"title":"","text":"","creationDate":1700000000000,
+              "ingestions":[
+                {"time":1700000000000,"administrationRoute":"ORAL","dose":2,"units":"capsule","customUnitId":"7","stomachFullness":"VERYFULL"}
+              ],
+              "ratings":[{"option":"TWOPLUS","time":null}]}],
+             "customUnits":[{"id":7,"name":"Blue caps","unit":"capsule","administrationRoute":"ORAL",
+               "doseComponents":[{"substanceName":"MDMA","dose":40,"units":"mg"}]}],
+             "substanceCompanions":[],"customSubstances":[]}
+        """.trimIndent()
+        val read = parsePsychonautWiki(text) { name -> if (name == "MDMA") "mdma" to "MDMA" else null }!!
+        val dose = read.journal.ingestions.single()
+        assertEquals("mdma", dose.substance)
+        assertEquals(80.0, dose.dose)
+        assertEquals("mg", dose.unit)
+        assertEquals(2.0, dose.count)
+        assertEquals("very", dose.stomach)
+        assertEquals("++", read.journal.meta.getValue(dose.id).rating)
     }
 }

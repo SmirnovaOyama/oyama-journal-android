@@ -189,6 +189,8 @@ data class Detail(
     val advisory: String? = null,
     val advisorySource: String? = null,
     val warnings: List<Warning>? = null,
+    /** What a medicine's own label warns of, in full. */
+    val labelWarnings: List<Warning>? = null,
     val availability: List<Availability>? = null,
     val doseUnit: String = "",
     val doseRows: List<DoseRow> = emptyList(),

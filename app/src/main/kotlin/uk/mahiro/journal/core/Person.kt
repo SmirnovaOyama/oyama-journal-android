@@ -259,7 +259,7 @@ val FEATURES: List<FeatureGroup> = listOf(
         group = "Journal",
         items = listOf(
             FeatureItem(id = "patterns", label = "Days in a row", says = "Drugs that shouldn’t be stopped suddenly get a note after seven days in a row."),
-            FeatureItem(id = "hrt", label = "HRT", says = "A tab in the journal for hormone therapy, feminizing or masculinizing: log doses, see the estimated hormone level over time, follow a plan, add blood tests and keep count of supplies. From Oyama’s HRT Tracker."),
+            FeatureItem(id = "levels", label = "Drug levels", says = "A tab in the journal for blood levels of psychiatric medicines measured by a laboratory, such as lithium, valproic acid or clozapine. Each result is shown against the therapeutic reference range of the AGNP consensus guidelines."),
         ),
     ),
     FeatureGroup(
@@ -285,7 +285,7 @@ val FEATURES: List<FeatureGroup> = listOf(
 
 object Features {
     /** Off until turned on. */
-    private val DEFAULT_OFF = setOf("together", "hrt")
+    private val DEFAULT_OFF = setOf("together", "levels")
     /** What was chosen: true turned off, false turned on (for one off by default). */
     var off by mutableStateOf<Map<String, Boolean>>(emptyMap())
         private set
