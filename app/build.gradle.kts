@@ -33,7 +33,7 @@ val syncWeb = tasks.register<Exec>("syncWeb") {
     inputs.file(repo.resolve("public/app-icon-512-maskable.png"))
     inputs.files(repo.resolve("public/essay-rain.jpg"), repo.resolve("public/essay-autumn.jpg"))
     inputs.files(
-        fileTree(repo.resolve("src/lib")) { include("mix.ts", "traits.ts", "journal.ts", "spring.ts", "molsvg.ts", "zh-*.ts") },
+        fileTree(repo.resolve("src/lib")) { include("mix.ts", "traits.ts", "journal.ts", "spring.ts", "molsvg.ts", "cnControlled.ts", "zh-*.ts") },
         repo.resolve("src/components/Doodle.tsx"),
         repo.resolve("src/components/icons/glyphs.ts"),
     )

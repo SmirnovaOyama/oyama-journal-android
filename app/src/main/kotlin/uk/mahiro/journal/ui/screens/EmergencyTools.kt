@@ -265,16 +265,16 @@ fun ReadAloud(lines: List<String>, modifier: Modifier = Modifier) {
 
 /* ── where this device is ───────────────────────────────────────────── */
 
-private data class Fix(val lat: Double, val lon: Double, val within: Int)
+data class Fix(val lat: Double, val lon: Double, val within: Int)
 
 @SuppressLint("MissingPermission")
-private fun locate(context: Context, done: (Fix?) -> Unit) {
+fun locate(context: Context, maxAge: Long = 30_000, done: (Fix?) -> Unit) {
     val lm = context.getSystemService(LocationManager::class.java) ?: return done(null)
     val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).filter { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) }
     if (providers.isEmpty()) return done(null)
     val fix = { l: Location? -> done(l?.let { Fix(it.latitude, it.longitude, Math.round(it.accuracy)) }) }
-    // A fix from the last half-minute does; otherwise the device is asked afresh.
-    val recent = providers.mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.filter { System.currentTimeMillis() - it.time < 30_000 }.minByOrNull { it.accuracy }
+    // A fix from the last half-minute does (or as old as the caller allows); otherwise the device is asked afresh.
+    val recent = providers.mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.filter { System.currentTimeMillis() - it.time < maxAge }.minByOrNull { it.accuracy }
     if (recent != null) return fix(recent)
     if (Build.VERSION.SDK_INT >= 30) {
         val cancel = CancellationSignal()

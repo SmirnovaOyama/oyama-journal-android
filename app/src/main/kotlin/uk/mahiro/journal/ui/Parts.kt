@@ -83,6 +83,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
@@ -459,18 +460,42 @@ fun Disclosure(open: Boolean, modifier: Modifier = Modifier, content: @Composabl
 /** One thing to know before anything else: what it says, and where that's from. */
 class Advice(val text: String, val label: String? = null, val source: String? = null, val url: String? = null)
 
-/** The site's advisory sheet: words on a quiet wash of the warning colour, a rule down the side. No sign. */
+/** The site's advisory sheet (.advisories): a pale sheet with faint slanted stripes, a plain upright
+ *  bar down its left in the sheet's colour, the words in the warning's brown. No sign. */
 @Composable
-fun Advisories(lines: List<Advice>, modifier: Modifier = Modifier, tone: Color = c.warning) {
+fun Advisories(lines: List<Advice>, modifier: Modifier = Modifier, tone: Color = c.warning, sheet: Color = c.sheetCoral) {
     val text = lerp(m.onSurface, tone, 0.5f)
-    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = tone.copy(alpha = 0.08f).compositeOver(m.surface)) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    val ground = sheet.copy(alpha = 0.09f).compositeOver(m.surface)
+    // The bar is a plain upright strip: the left corners stay square.
+    val shape = RoundedCornerShape(topStart = 0.dp, bottomStart = 0.dp, topEnd = 20.dp, bottomEnd = 20.dp)
+    Surface(modifier.fillMaxWidth(), shape = shape, color = ground) {
+        Column(
+            Modifier
+                .drawBehind {
+                    val band = 10.dp.toPx() * 1.4142f
+                    val stripe = sheet.copy(alpha = 0.05f)
+                    // Stripes rising to the right, each as wide as the gap after it.
+                    var x = -size.height
+                    while (x < size.width) {
+                        drawPath(
+                            Path().apply {
+                                moveTo(x, size.height)
+                                lineTo(x + band, size.height)
+                                lineTo(x + band + size.height, 0f)
+                                lineTo(x + size.height, 0f)
+                                close()
+                            },
+                            stripe,
+                        )
+                        x += band * 2
+                    }
+                    drawRect(sheet, Offset.Zero, androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height))
+                }
+                .padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
             for (line in lines) {
-                Column(
-                    Modifier
-                        .drawBehind { drawLine(tone.copy(alpha = 0.5f), Offset(1.dp.toPx(), 0f), Offset(1.dp.toPx(), size.height), 2.dp.toPx()) }
-                        .padding(start = 14.dp),
-                ) {
+                Column {
                     if (line.label != null) T(line.label, Type.label, tone)
                     Linked(line.text, Type.sm, text)
                     if (line.source != null) {

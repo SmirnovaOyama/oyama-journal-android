@@ -50,7 +50,7 @@ import uk.mahiro.journal.ui.screens.DisclaimerScreen
 import uk.mahiro.journal.ui.screens.AlertsScreen
 import uk.mahiro.journal.ui.screens.OwnUnitScreen
 import uk.mahiro.journal.ui.screens.OwnSubstanceScreen
-import uk.mahiro.journal.ui.screens.GuideScreen
+import uk.mahiro.journal.ui.screens.SaferScreen
 import uk.mahiro.journal.ui.screens.OwnUnitsScreen
 import uk.mahiro.journal.ui.screens.OwnSubstancesScreen
 import uk.mahiro.journal.ui.screens.CurveColoursScreen
@@ -171,7 +171,7 @@ fun App() {
                                     Screen.Emergency -> EmergencyScreen()
                                     is Screen.OwnUnit -> OwnUnitScreen(screen)
                                     is Screen.OwnSubstance -> OwnSubstanceScreen(screen.name)
-                                    is Screen.Guide -> GuideScreen(screen.which)
+                                    is Screen.Guide -> SaferScreen(screen.which)
                                     is Screen.SettingsPage -> when (screen.which) {
                                         "medicines" -> MedicinesScreen()
                                         "features" -> FeaturesScreen()

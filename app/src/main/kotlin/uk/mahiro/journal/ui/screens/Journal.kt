@@ -2,6 +2,12 @@
 
 package uk.mahiro.journal.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.clickable
 import uk.mahiro.journal.ui.WhenRow
 import uk.mahiro.journal.core.newId
@@ -17,6 +23,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import uk.mahiro.journal.core.rank
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
@@ -145,6 +156,47 @@ private fun WhereEach(doses: List<ChartDose>, now: Long, modifier: Modifier = Mo
     }
 }
 
+/** One session in a list: its colours, when it was, what was in it. */
+@Composable
+fun SessionRow(s: Session, index: Int, count: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val meta = Journal.data.meta[s.id]
+    Segment(
+        index, count,
+        modifier = modifier,
+        onClick = onClick,
+        // Every session the same way: a disc in each substance's colour, laid over the last.
+        leading = { SessionMark(leadSubstances(s).map { Journal.color(it) }, 40.dp) },
+        supporting = { T(sessionName(s), Type.sm, maxLines = 2) },
+        trailing = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                meta?.rating?.let { T(it, Type.caption.tabular, m.onSurfaceVariant) }
+                if (meta?.favorite == true) Glyph("heart", 16.dp, c.accent, stroke = 2.5f)
+                T(clockOf(s.start), Type.caption.tabular, m.onSurfaceVariant)
+            }
+        },
+    ) { T(meta?.title?.takeIf { it.isNotBlank() } ?: dayLabel(s.start)) }
+}
+
+private val LOOKS = listOf("list" to "List", "calendar" to "Calendar", "map" to "Map")
+
+/** How the log's sessions are shown: three icons at the end of the heading's line, the one chosen filled in. */
+@Composable
+private fun LookPick() {
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        for ((id, label) in LOOKS) {
+            val on = Store.look == id
+            val said = if (id == "calendar") trSense(label, "sessions") else tr(label)
+            FilledTonalIconToggleButton(
+                checked = on,
+                onCheckedChange = { Store.chooseLook(id) },
+                modifier = Modifier.size(40.dp).semantics { contentDescription = said },
+                shapes = IconButtonDefaults.toggleableShapes(),
+                colors = IconButtonDefaults.filledTonalIconToggleButtonColors(containerColor = Color.Transparent, contentColor = m.onSurfaceVariant, checkedContainerColor = m.surfaceContainerHighest, checkedContentColor = m.onSurface),
+            ) { Glyph(id, 20.dp) }
+        }
+    }
+}
+
 @Composable
 fun JournalScreen() {
     val nav = LocalNav.current
@@ -155,22 +207,43 @@ fun JournalScreen() {
     val details = detailsOf(newest?.let { substancesOf(it) } ?: emptyList())
     // The session still going, if there is one: everything in it has to have ended for it to be over.
     val live = newest?.takeIf { details != null && !sessionOver(it, details, now) }
-    // While the newest is still being read, it isn't listed as a past one only to move a moment later.
-    val past = if (live != null || (newest != null && details == null)) sessions.drop(1) else sessions
     val state = rememberLazyListState()
     val atTop by remember { derivedStateOf { state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset < 40 } }
     val palette = c
-    var tab by rememberSaveable { mutableStateOf("log") }
+    var tab by rememberSaveable { mutableStateOf("overview") }
     var weighing by remember { mutableStateOf(false) }
-    var hrtAdding by remember { mutableStateOf(false) }
-    val tabs = listOf("log" to trSense("Log", "tab"), "stats" to tr("Stats"), "tolerance" to tr("Tolerance"), "weight" to tr("Weight")) +
-        (if (Features.on("hrt")) listOf("hrt" to tr("HRT")) else emptyList())
-    if (tabs.none { it.first == tab }) tab = "log"
+    var reading by remember { mutableStateOf(false) }
+    var onlyStarred by rememberSaveable { mutableStateOf(false) }
+    val tabs = listOfNotNull(
+        "overview" to trSense("Overview", "tab"),
+        "log" to trSense("Log", "tab"),
+        "tolerance" to tr("Tolerance"),
+        "weight" to tr("Weight"),
+        ("levels" to tr("Levels")).takeIf { Features.on("levels") },
+    )
+    if (tabs.none { it.first == tab }) tab = "overview"
+
+    @Composable
+    fun Add(text: String, onClick: () -> Unit) = ExtendedFloatingActionButton(
+        text = { T(text, Type.label) },
+        icon = { Glyph("plus", 24.dp, stroke = 2f) },
+        onClick = onClick,
+        expanded = atTop,
+        elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation(),
+    )
 
     Page(
         title = tr("Journal"),
-        // The safer-use guides are a tap from the journal, whatever it holds.
-        actions = { IconBtn("shield", tr("Safer use")) { nav.push(Screen.Guide()) } },
+        actions = {
+            if (tab == "log" && sessions.isNotEmpty()) FilledTonalIconToggleButton(
+                checked = onlyStarred,
+                onCheckedChange = { onlyStarred = it },
+                modifier = Modifier.semantics { contentDescription = tr("Favourites") },
+                shapes = IconButtonDefaults.toggleableShapes(),
+            ) { Glyph("heart", 22.dp, stroke = if (onlyStarred) 2.5f else 1.75f) }
+            // Safer use is a tap from the journal, whatever it holds.
+            IconBtn("shield", tr("Safer use")) { nav.push(Screen.Guide()) }
+        },
         arrive = tab,
         subtitle = if (sessions.isEmpty()) null else if (sessions.size == 1) tr("1 session") else tr("{0} sessions", sessions.size),
         state = state,
@@ -186,46 +259,17 @@ fun JournalScreen() {
                     )
                 }
             }
-            // Four fit across; a fifth, HRT, and they scroll rather than cut a word short.
+            // Four fit across; with a fifth they scroll rather than cut a word short.
             if (tabs.size <= 4) PrimaryTabRow(selectedTabIndex = tabs.indexOfFirst { it.first == tab }, containerColor = m.surfaceContainer, divider = {}, tabs = row)
             else PrimaryScrollableTabRow(selectedTabIndex = tabs.indexOfFirst { it.first == tab }, containerColor = m.surfaceContainer, divider = {}, edgePadding = 8.dp, tabs = row)
         },
         fab = when (tab) {
-            "log" -> ({
-                ExtendedFloatingActionButton(
-                    text = { T(tr("Log a dose"), Type.label) },
-                    icon = { Glyph("plus", 24.dp, stroke = 2f) },
-                    onClick = { nav.push(Screen.Log()) },
-                    expanded = atTop,
-                    elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation(),
-                )
-            })
-            "weight" -> ({
-                ExtendedFloatingActionButton(
-                    text = { T(tr("Log weight"), Type.label) },
-                    icon = { Glyph("plus", 24.dp, stroke = 2f) },
-                    onClick = { weighing = true },
-                    expanded = atTop,
-                    elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation(),
-                )
-            })
-            "hrt" -> ({
-                ExtendedFloatingActionButton(
-                    text = { T(tr("Log a dose"), Type.label) },
-                    icon = { Glyph("plus", 24.dp, stroke = 2f) },
-                    onClick = { hrtAdding = true },
-                    expanded = atTop,
-                    elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation(),
-                )
-            })
-            else -> null
+            "weight" -> ({ Add(tr("Log weight")) { weighing = true } })
+            "levels" -> ({ Add(tr("Log a result")) { reading = true } })
+            else -> ({ Add(tr("Log a dose")) { nav.push(Screen.Log()) } })
         },
     ) {
         when (tab) {
-            "stats" -> {
-                item(key = "panel-stats") { StatsPanel(now, Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) }
-                return@Page
-            }
             "tolerance" -> {
                 item(key = "panel-tolerance") { TolerancePanel(now, Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) }
                 return@Page
@@ -234,23 +278,64 @@ fun JournalScreen() {
                 item(key = "panel-weight") { WeightPanel(weighing, { weighing = it }, Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) }
                 return@Page
             }
-            "hrt" -> {
-                item(key = "panel-hrt") { HrtPanel(hrtAdding, { hrtAdding = it }, Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) }
+            "levels" -> {
+                item(key = "panel-levels") { LevelsPanel(reading, { reading = it }, Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) }
                 return@Page
             }
         }
-        // Nothing is listed until the newest session has been read: listed sooner, the rows under it
-        // would stand at the top for a moment and then be moved down by what arrives above them.
-        if (newest != null && details == null) return@Page
-        if (sessions.isEmpty()) item(key = "empty") {
-            Empty("notebook", tr("No doses logged yet"), tr("Log what you take and when. You’ll be warned if you redose too soon or take things that don’t mix."))
+        if (sessions.isEmpty()) {
+            item(key = "empty") {
+                Empty("notebook", tr("No doses logged yet"), tr("Log what you take and when. You’ll be warned if you redose too soon or take things that don’t mix."))
+            }
+            return@Page
         }
-        if (live != null && details != null) {
+        if (tab == "log") {
+            // Every session there is, the one going on among them: as a list, on a calendar, or where each was.
+            val shown = if (onlyStarred) sessions.filter { Journal.data.meta[it.id]?.favorite == true } else sessions
+            val look = Store.look
+            item(key = "sessions") {
+                SectionTitle(tr(if (onlyStarred) "Favourites" else "Sessions"), Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) { LookPick() }
+            }
+            when {
+                look == "map" -> item(key = "map") {
+                    SessionMap(shown, Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) { nav.push(Screen.Session(it.id)) }
+                }
+                shown.isEmpty() -> item(key = "no-favourites") {
+                    T(tr("No favourites yet. Tap the heart on a session to add it here."), Type.sm, m.onSurfaceVariant, Modifier.animateItem(fadeOutSpec = null, placementSpec = null).padding(horizontal = 16.dp, vertical = 8.dp))
+                }
+                look == "calendar" -> item(key = "calendar") {
+                    JournalCalendar(shown, now, Modifier.animateItem(fadeOutSpec = null, placementSpec = null), onlyStarred = onlyStarred) { nav.push(Screen.Session(it.id)) }
+                }
+                else -> {
+                    // Each year its own heading once the record runs past this one: this year's sit under the heading above.
+                    val years = shown.groupBy { yearOf(it.start) }
+                    val thisYear = yearOf(now)
+                    years.entries.forEachIndexed { n, (year, list) ->
+                        if (!(n == 0 && (year == thisYear || years.size == 1))) item(key = "year-$year") {
+                            SectionTitle(year.toString(), Modifier.animateItem(fadeOutSpec = null, placementSpec = null))
+                        }
+                        itemsIndexed(list, key = { _, s -> "session-" + s.id }) { k, s ->
+                            SessionRow(s, k, list.size, Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) { nav.push(Screen.Session(s.id)) }
+                        }
+                    }
+                }
+            }
+            item(key = "kept") {
+                Footnote(tr("Stored only on this device. Export it to keep a copy."), Modifier.animateItem(fadeOutSpec = null, placementSpec = null).padding(horizontal = 16.dp, vertical = 12.dp))
+            }
+            return@Page
+        }
+        // Overview. Nothing stands under the session going on until it has been read: shown sooner,
+        // what's under it would stand at the top for a moment and then be moved down.
+        if (details == null) return@Page
+        if (live != null) {
             val doses = chartDoses(live, details, peopleOf(live).first())
-            val known = leadSubstances(live).filter { it in Catalogue.byId }
+            // What doesn't mix, as one line: the reasons are on the session's page.
+            val risky = pairsAmong(leadSubstances(live).mapNotNull { Catalogue.byId[it] }, details).filter { rank(it.verdict) >= rank("Caution") }
+            val rows = if (risky.isEmpty()) 2 else 3
             item(key = "current") { SectionTitle(tr("Current"), Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) }
             item(key = "live") {
-                Block(Modifier.animateItem(fadeOutSpec = null, placementSpec = null), index = 0, count = 2) {
+                Block(Modifier.animateItem(fadeOutSpec = null, placementSpec = null), index = 0, count = rows) {
                     T(sessionName(live), Type.titleMd)
                     // "just now in" isn't a length of time: a session a moment old only says when it began.
                     val began = if (now - live.start < 60_000) tr("Taken at {0}", clockOf(live.start)) else tr("Started {0}, {1} in", clockOf(live.start), since(live.start, now))
@@ -259,58 +344,25 @@ fun JournalScreen() {
                     WhereEach(doses, now, Modifier.padding(top = 12.dp))
                 }
             }
+            if (risky.isNotEmpty()) item(key = "live-risks") {
+                val worst = risky.first()
+                Segment(
+                    1, rows, Modifier.animateItem(fadeOutSpec = null, placementSpec = null),
+                    onClick = { nav.push(Screen.Session(live.id)) },
+                    trailing = { T(tr(VERDICT.getValue(worst.verdict).label), Type.smStrong, verdictColor(palette, worst.verdict)) },
+                ) { T(if (risky.size == 1) "${nameOf(worst.a)} + ${nameOf(worst.b)}" else tr("{0} combinations", risky.size), maxLines = 1) }
+            }
             item(key = "live-open") {
-                Segment(1, 2, Modifier.animateItem(fadeOutSpec = null, placementSpec = null), onClick = { nav.push(Screen.Session(live.id)) }, trailing = { Chevron() }) {
+                Segment(rows - 1, rows, Modifier.animateItem(fadeOutSpec = null, placementSpec = null), onClick = { nav.push(Screen.Session(live.id)) }, trailing = { Chevron() }) {
                     T(if (live.ingestions.size == 1) tr("1 dose") else tr("{0} doses", live.ingestions.size))
                 }
             }
-            item(key = "live-help") {
-                Column(Modifier.animateItem(fadeOutSpec = null, placementSpec = null).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    val rows = if (known.isEmpty()) 2 else 3
-                    if (known.isNotEmpty()) Segment(0, rows, onClick = { nav.show(Screen.Mix(known)) }, leading = {
-                        // One thing laid over another: the session's own colours, or its one colour and something not yet named.
-                        val hues = leadSubstances(live).map { Journal.color(it) }.distinct()
-                        SessionMark(if (hues.size > 1) hues else hues + m.outline, 28.dp)
-                    }, trailing = { Chevron() }) {
-                        T(tr("See the risks of mixing with {0}", sessionName(live)))
-                    }
-                    Segment(rows - 2, rows, onClick = { nav.push(Screen.Emergency) }, leading = { Glyph("lifebuoy", 28.dp, m.primary, stroke = 1.6f) }, trailing = { Chevron() }) {
-                        T(tr("If something goes wrong: what to do until help arrives"))
-                    }
-                    // And what to keep in mind meanwhile: the guide for what was taken, where there is one.
-                    val guide = guideFor(leadSubstances(live).mapNotNull { details[it]?.category })
-                    Segment(rows - 1, rows, onClick = { nav.push(Screen.Guide(guide?.first)) }, leading = { Glyph("shield", 28.dp, m.primary, stroke = 1.6f) }, trailing = { Chevron() }) {
-                        T(if (guide == null) tr("Safer-use guides") else tr("Safer use: {0}", tr(guide.second)))
-                    }
-                }
-            }
         }
-        if (past.isNotEmpty()) {
-            item(key = "past") { SectionTitle(tr(if (live != null) "Previous" else "Sessions"), Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) }
-            itemsIndexed(past, key = { _, s -> "session-" + s.id }) { k, s ->
-                val meta = Journal.data.meta[s.id]
-                Segment(
-                    k, past.size,
-                    modifier = Modifier.animateItem(fadeOutSpec = null, placementSpec = null),
-                    onClick = { nav.push(Screen.Session(s.id)) },
-                    // Every session the same way: a disc in each substance's colour, laid over the last.
-                    leading = { SessionMark(leadSubstances(s).map { Journal.color(it) }, 40.dp) },
-                    supporting = { T(sessionName(s), Type.sm, maxLines = 2) },
-                    trailing = {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            meta?.rating?.let { T(it, Type.caption.tabular, m.onSurfaceVariant) }
-                            if (meta?.favorite == true) Glyph("heart", 16.dp, palette.accent, stroke = 2.5f)
-                            T(clockOf(s.start), Type.caption.tabular, m.onSurfaceVariant)
-                        }
-                    },
-                ) { T(meta?.title?.takeIf { it.isNotBlank() } ?: dayLabel(s.start)) }
-            }
-        }
-        if (sessions.isNotEmpty()) item(key = "kept") {
-            Footnote(tr("Stored only on this device. Export it to keep a copy."), Modifier.animateItem(fadeOutSpec = null, placementSpec = null).padding(horizontal = 16.dp, vertical = 12.dp))
-        }
+        item(key = "panel-overview") { OverviewStats(now, Modifier.animateItem(fadeOutSpec = null, placementSpec = null)) { tab = "weight" } }
     }
 }
+
+private fun yearOf(t: Long): Int = java.time.Instant.ofEpochMilli(t).atZone(java.time.ZoneId.systemDefault()).year
 
 private fun doseLine(i: Ingestion): String =
     listOfNotNull(amountText(i), countedText(i), i.route.takeIf { it.isNotEmpty() }?.let { roaName(it) }).joinToString(" · ")
@@ -403,8 +455,7 @@ fun SessionScreen(id: String) {
         val n = note.trim().ifEmpty { null }
         val p = place.trim().ifEmpty { null }
         val had = Journal.data.meta[s.id] ?: SessionMeta()
-        // A place written anew is the reader's own words: coordinates a file brought with the old one go.
-        if (had.title != t || had.note != n || had.place != p) Journal.setMeta(s.id) { it.copy(title = t, note = n, place = p, lat = it.lat.takeIf { had.place == p }, lon = it.lon.takeIf { had.place == p }) }
+        if (had.title != t || had.note != n || had.place != p) Journal.setMeta(s.id) { it.copy(title = t, note = n, place = p) }
     }
     val keepNow by rememberUpdatedState(keep)
     // Whose doses these are: the reader's first, where they took any; then anyone else's, each kept apart.
@@ -440,18 +491,6 @@ fun SessionScreen(id: String) {
                     if (!over) WhereEach(doses, now, Modifier.padding(top = 12.dp))
                     Footnote(tr("Curve height shows strength relative to the peak. Times are estimates based on typical durations and may differ for you."), Modifier.padding(top = 12.dp))
                 }
-            }
-            if (known.size > 1) {
-                val pairs = pairsAmong(known, details)
-                item(key = "pairs") { SectionTitle(tr("Combinations")) }
-                itemsIndexed(pairs, key = { _, p -> "pair-" + p.a.id + "+" + p.b.id }) { k, p ->
-                    Segment(
-                        k, pairs.size,
-                        onClick = { nav.push(Screen.Mix(listOf(p.a.id, p.b.id))) },
-                        trailing = { T(tr(VERDICT.getValue(p.verdict).label), Type.xsStrong, verdictColor(palette, p.verdict)) },
-                    ) { T("${nameOf(p.a)} ${tr("with")} ${nameOf(p.b)}") }
-                }
-                item(key = "pairs-note") { Footnote(tr("Every combination in this session, most serious first."), Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
             }
         }
         item(key = "doses") {
@@ -495,9 +534,49 @@ fun SessionScreen(id: String) {
                     }
                     Footnote(tr("Shulgin scale: − is nothing, ++++ is the strongest."))
                     Field(note, { note = it }, tr("Notes"), Modifier.fillMaxWidth().padding(top = 16.dp), placeholder = tr("What happened, how it felt, what you’d do differently…"), singleLine = false, minLines = 3)
-                    Field(title, { title = it }, tr("Session name"), Modifier.fillMaxWidth().padding(top = 12.dp), placeholder = tr("Name this session"))
-                    Field(place, { place = it }, tr("Place"), Modifier.fillMaxWidth().padding(top = 12.dp), placeholder = tr("Where you were"))
                 }
+            }
+        }
+        if (known.size > 1) {
+            val pairs = pairsAmong(known, details)
+            item(key = "pairs") { SectionTitle(tr("Combinations")) }
+            itemsIndexed(pairs, key = { _, p -> "pair-" + p.a.id + "+" + p.b.id }) { k, p ->
+                Segment(
+                    k, pairs.size,
+                    onClick = { nav.push(Screen.Mix(listOf(p.a.id, p.b.id))) },
+                    trailing = { T(tr(VERDICT.getValue(p.verdict).label), Type.xsStrong, verdictColor(palette, p.verdict)) },
+                ) { T("${nameOf(p.a)} ${tr("with")} ${nameOf(p.b)}") }
+            }
+            item(key = "pairs-note") { Footnote(tr("Every combination in this session, most serious first."), Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+        }
+        // While it is going on: check something more against what's in, and the way to help.
+        if (!over) item(key = "live-help") {
+            Column(Modifier.padding(top = 12.dp)) {
+                val rows = if (known.isEmpty()) 2 else 3
+                if (known.isNotEmpty()) Segment(0, rows, onClick = { nav.show(Screen.Mix(known.map { it.id })) }, leading = {
+                    // One thing laid over another: the session's own colours, or its one colour and something not yet named.
+                    val hues = leadSubstances(s).map { Journal.color(it) }.distinct()
+                    SessionMark(if (hues.size > 1) hues else hues + m.outline, 28.dp)
+                }, trailing = { Chevron() }) {
+                    T(tr("See the risks of mixing with {0}", sessionName(s)))
+                }
+                Segment(rows - 2, rows, onClick = { nav.push(Screen.Emergency) }, leading = { Glyph("lifebuoy", 28.dp, m.primary, stroke = 1.6f) }, trailing = { Chevron() }) {
+                    T(tr("If something goes wrong: what to do until help arrives"))
+                }
+                Segment(rows - 1, rows, onClick = { nav.push(Screen.Guide()) }, leading = { Glyph("shield", 28.dp, m.primary, stroke = 1.6f) }, trailing = { Chevron() }) {
+                    T(tr("Safer use"))
+                }
+            }
+        }
+        // Name and place as one block at the foot, above Delete.
+        item(key = "name") {
+            Block(Modifier.padding(top = 20.dp)) {
+                Field(title, { title = it }, tr("Session name"), Modifier.fillMaxWidth(), placeholder = tr("Name this session"), bare = true)
+                PlaceField(
+                    place, { place = it },
+                    pinned = meta.lat != null && meta.lon != null,
+                    modifier = Modifier.padding(top = 12.dp),
+                ) { lat, lon -> Journal.setMeta(s.id) { it.copy(lat = lat, lon = lon) } }
             }
         }
         item(key = "delete") {
@@ -582,5 +661,42 @@ private fun Feelings(s: Session, live: Boolean) {
             }
         }
         if (!writing) Btn(tr("Add feeling"), kind = BtnKind.Text, icon = "plus") { open = true }
+    }
+}
+
+/* Where a session was (components/PlaceField.tsx): a few words, and, if asked
+   for, where the device was then, kept to three decimals (about a hundred
+   metres), which is enough to find it on the journal's map and no more. The
+   device is asked only when the pin is pressed. */
+@Composable
+private fun PlaceField(place: String, onPlace: (String) -> Unit, pinned: Boolean, modifier: Modifier = Modifier, onPin: (Double?, Double?) -> Unit) {
+    val context = LocalContext.current
+    var asking by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    fun round(x: Double) = Math.round(x * 1000) / 1000.0
+    fun ask() {
+        asking = true
+        failed = false
+        // Where the device was in the last ten minutes is near enough for a place kept to a hundred metres.
+        locate(context, maxAge = 10 * 60_000L) { f ->
+            asking = false
+            if (f == null) failed = true else onPin(round(f.lat), round(f.lon))
+        }
+    }
+    val permit = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { got ->
+        if (got.values.any { it }) ask() else failed = true
+    }
+    Column(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Glyph("pin", 18.dp, if (pinned) m.onSurface else m.onSurfaceVariant)
+            Spacer(Modifier.width(8.dp))
+            Field(place, onPlace, tr("Place"), Modifier.weight(1f), bare = true)
+            if (pinned) Btn(tr("Pinned"), Modifier.semantics { contentDescription = tr("Clear location") }, BtnKind.Text, icon = "close") { onPin(null, null) }
+            else Btn(tr("Pin location"), kind = BtnKind.Text, enabled = !asking) {
+                val granted = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION).any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
+                if (granted) ask() else permit.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            }
+        }
+        if (failed) Footnote(tr("This device didn’t say where it is. You can allow location for this app in the system settings."), Modifier.padding(top = 6.dp))
     }
 }

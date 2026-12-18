@@ -163,9 +163,18 @@ fun SettingsScreen() {
         item(key = "display") {
             Column {
                 SectionTitle(tr("Display"))
-                SettingsRow(0, 3, tr("Language"), value = Words.lang.label, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("language")) }
-                SettingsRow(1, 3, tr("Appearance"), value = THEMES.first { it.first == Store.theme }.second(), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("appearance")) }
-                SettingsRow(2, 3, tr("Curve colours"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("colours")) }
+                // Only once the disclaimer has been ticked on a substance's page: turning it on is done there, with the disclaimer.
+                val cn = Words.isZh && Store.cnDoses
+                val rows = if (cn) 4 else 3
+                SettingsRow(0, rows, tr("Language"), value = Words.lang.label, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("language")) }
+                SettingsRow(1, rows, tr("Appearance"), value = THEMES.first { it.first == Store.theme }.second(), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("appearance")) }
+                SettingsRow(2, rows, tr("Curve colours"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("colours")) }
+                if (cn) Segment(
+                    3, rows,
+                    onClick = { Store.chooseCnDoses(false) },
+                    supporting = { T(tr("Shown on this device after the disclaimer was ticked. Turn this off to hide them again."), Type.sm) },
+                    trailing = { uk.mahiro.journal.ui.Toggle(true) { Store.chooseCnDoses(false) } },
+                ) { T(tr("Doses of controlled substances")) }
             }
         }
         item(key = "you") {
@@ -210,7 +219,7 @@ fun SettingsScreen() {
         item(key = "safer") {
             Column {
                 SectionTitle(tr("Safer use"))
-                SettingsRow(0, 2, tr("Safer-use guides"), value = "6", trailing = { Chevron() }) { nav.push(Screen.Guide()) }
+                SettingsRow(0, 2, tr("Safer use"), trailing = { Chevron() }) { nav.push(Screen.Guide()) }
                 SettingsRow(1, 2, tr("In an emergency"), trailing = { Chevron() }) { nav.push(Screen.Emergency) }
             }
         }
