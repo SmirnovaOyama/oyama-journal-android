@@ -70,6 +70,8 @@ import uk.mahiro.journal.ui.openLink
 
 const val SITE = "https://journal.mahiro.uk"
 private const val REPO = "https://github.com/SmirnovaOyama/journal-mahiro-uk"
+private const val AUTHOR = "Smirnova Anya"
+private const val AUTHOR_SITE = "https://mahiro.uk"
 
 private class Credit(val name: String, val what: String, val url: String)
 
@@ -226,11 +228,12 @@ fun SettingsScreen() {
         item(key = "about") {
             Column {
                 SectionTitle(tr("About"))
-                SettingsRow(0, 5, tr("A Borrowed Spring"), value = tr("Essay"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("essay")) }
-                SettingsRow(1, 5, tr("Disclaimer"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("disclaimer")) }
-                SettingsRow(2, 5, tr("Show the intro again"), trailing = { Chevron() }) { Store.markOnboarded(false) }
-                SettingsRow(3, 5, tr("Website"), value = "journal.mahiro.uk", trailing = { Out() }) { openLink(context, SITE) }
-                SettingsRow(4, 5, "GitHub", value = tr("Source code"), trailing = { Out() }) { openLink(context, REPO) }
+                SettingsRow(0, 6, tr("A Borrowed Spring"), value = tr("Essay"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("essay")) }
+                SettingsRow(1, 6, tr("Disclaimer"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("disclaimer")) }
+                SettingsRow(2, 6, tr("Show the intro again"), trailing = { Chevron() }) { Store.markOnboarded(false) }
+                SettingsRow(3, 6, tr("Made by"), value = AUTHOR, trailing = { Out() }) { openLink(context, AUTHOR_SITE) }
+                SettingsRow(4, 6, tr("Website"), value = "journal.mahiro.uk", trailing = { Out() }) { openLink(context, SITE) }
+                SettingsRow(5, 6, "GitHub", value = tr("Source code"), trailing = { Out() }) { openLink(context, REPO) }
             }
         }
         item(key = "sources") { SectionTitle(tr("Sources")) }
