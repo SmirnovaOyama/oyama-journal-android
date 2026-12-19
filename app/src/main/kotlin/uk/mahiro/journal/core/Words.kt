@@ -242,6 +242,7 @@ private val EXTRA: Map<String, Pair<String, String>> = mapOf(
             "场次进行中时，通知会显示每种物质所处的阶段，并倒数到结束，还可以直接记录用药或查看紧急情况的处理方式。在 Android 16 上，它会固定在状态栏顶端。开启锁定后，通知不会显示用了什么。"),
     "Emergency" to ("緊急情況" to "紧急情况"),
     "ends {0}" to ("{0} 結束" to "{0} 结束"),
+    "{0} {1}, ends {2}" to ("{0} {1}，{2} 結束" to "{0} {1}，{2} 结束"),
     "Anyone with this link can see this session’s doses until then, so it’s meant only for the person watching. They’ll see updates while this app is open on your phone." to
         ("在那之前，任何拿到連結的人都能看到此次日誌的用藥，所以它只適合給看顧您的人。本應用在您的手機上開著時，對方才會看到更新。" to "在那之前，任何拿到链接的人都能看到此次日志的用药，所以它只适合给看顾您的人。本应用在您的手机上开着时，对方才会看到更新。"),
     "{0} d" to ("{0} 天" to "{0} 天"),

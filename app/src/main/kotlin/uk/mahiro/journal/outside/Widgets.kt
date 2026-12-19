@@ -77,10 +77,11 @@ import uk.mahiro.journal.gen.LightPalette
 import uk.mahiro.journal.ui.inkedBitmap
 import uk.mahiro.journal.ui.screens.exampleDoses
 import uk.mahiro.journal.ui.NightRow
-import uk.mahiro.journal.ui.nightStrokeBitmaps
+import uk.mahiro.journal.ui.nightOverlayBitmaps
 import uk.mahiro.journal.ui.restDaysBitmaps
 import uk.mahiro.journal.ui.stageWord
 import androidx.glance.color.ColorProvider as DayNight
+import kotlin.math.floor
 
 /* Two widgets for the home screen. The session going on: where each thing
    in it is and when it ends, with a way to log the next dose and the way
@@ -191,8 +192,8 @@ private sealed interface Said {
 }
 
 /* The session widget isn't the journal's card made small. Going on, it's one picture: the time left,
-   counting down, over a row for each substance with its own rise and fall from its first dose to its
-   end, inked as far as now and pencilled from there on. Quiet, it's how long it has
+   counting down, over a line for each substance and the night's curves laid one over another, inked as
+   far as now and pencilled from there on. Quiet, it's how long it has
    been, over the last four weeks a dot a day, a week a row. Down its side, the two ways in that matter in a night:
    log a dose, and what to do in an emergency. */
 class SessionWidget : GlanceAppWidget() {
@@ -311,12 +312,12 @@ class SessionWidget : GlanceAppWidget() {
                         val head = headOf(context, sp)
                         val block = (h - head - 6).coerceAtLeast(24f)
                         // As many as there's room for: what's still going on before what's over.
-                        val fit = (block / 34).toInt().coerceAtLeast(1)
+                        val fit = ((block - 70) / 17).toInt().coerceAtLeast(1)
                         val shown = if (said.lines.size <= fit) said.lines else said.lines.filter { it.ends != null }.take(fit).ifEmpty { said.lines.take(fit) }
                         Spacer(GlanceModifier.height(6.dp))
                         Layered(
                             ink,
-                            nightStrokeBitmaps(
+                            nightOverlayBitmaps(
                                 shown.map { NightRow(it.doses, it.label, it.stage, it.ends?.let { at -> tr("ends {0}", at) }, it.ends) },
                                 said.start, said.end, said.now, px(context, w), px(context, block), metrics.density,
                                 metrics.density * context.resources.configuration.fontScale, tr("now"),
@@ -326,14 +327,21 @@ class SessionWidget : GlanceAppWidget() {
                         )
                     }
                     is Said.Quiet -> if (said.ago == null) Resting(ink, tr("Journal"), null) else {
-                        Text(tr("Last session"), maxLines = 1, style = TextStyle(color = ink.muted, fontSize = 13.sp))
-                        Text(said.ago, maxLines = 1, style = TextStyle(color = ink.text, fontSize = if (h < 120) 20.sp else 28.sp, fontWeight = FontWeight.Medium))
+                        // Each line is given its height, a Chinese line's, which is taller than a Latin one:
+                        // left to measure themselves, the lines pushed the last one out of the widget.
+                        val scale = context.resources.configuration.fontScale
+                        val big = if (h < 120) 20 else 28
+                        val label = 13 * 1.5f * scale
+                        val ago = big * 1.5f * scale
+                        val foot = 11 * 1.5f * scale
+                        Text(tr("Last session"), maxLines = 1, style = TextStyle(color = ink.muted, fontSize = 13.sp), modifier = GlanceModifier.height(label.dp))
+                        Text(said.ago, maxLines = 1, style = TextStyle(color = ink.text, fontSize = big.sp, fontWeight = FontWeight.Medium), modifier = GlanceModifier.height(ago.dp))
                         // The four weeks have what's left of the height, with a line under them saying what they are.
-                        val grid = h - 18 - (if (h < 120) 26 else 36) - 8 - 18
+                        val grid = floor(h - label - ago - 4 - foot)
                         if (grid >= 44) {
-                            Spacer(GlanceModifier.height(8.dp))
+                            Spacer(GlanceModifier.height(4.dp))
                             Layered(ink, restDaysBitmaps(said.days, px(context, w), px(context, grid), metrics.density), grid.dp, tr("Last 4 weeks"))
-                            Row(GlanceModifier.fillMaxWidth().height(18.dp), verticalAlignment = Alignment.Bottom) {
+                            Row(GlanceModifier.fillMaxWidth().height(foot.dp), verticalAlignment = Alignment.Bottom) {
                                 Text(tr("Last 4 weeks"), maxLines = 1, style = TextStyle(color = ink.muted, fontSize = 11.sp), modifier = GlanceModifier.defaultWeight())
                                 Text(tr("Today"), maxLines = 1, style = TextStyle(color = ink.muted, fontSize = 11.sp))
                             }
