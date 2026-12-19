@@ -259,6 +259,7 @@ val FEATURES: List<FeatureGroup> = listOf(
         group = "Journal",
         items = listOf(
             FeatureItem(id = "patterns", label = "Days in a row", says = "Drugs that shouldn’t be stopped suddenly get a note after seven days in a row."),
+            FeatureItem(id = "liveUpdate", label = "Session in a notification", says = "While a session is going on, a notification shows where each substance is and counts down to when it ends, with a way to log a dose and what to do in an emergency. On Android 16 it stays at the top of the status bar. With the lock on, it doesn’t say what was taken."),
             FeatureItem(id = "levels", label = "Drug levels", says = "A tab in the journal for blood levels of psychiatric medicines measured by a laboratory, such as lithium, valproic acid or clozapine. Each result is shown against the therapeutic reference range of the AGNP consensus guidelines."),
         ),
     ),
@@ -285,7 +286,7 @@ val FEATURES: List<FeatureGroup> = listOf(
 
 object Features {
     /** Off until turned on. */
-    private val DEFAULT_OFF = setOf("together", "levels")
+    private val DEFAULT_OFF = setOf("together", "levels", "liveUpdate")
     /** What was chosen: true turned off, false turned on (for one off by default). */
     var off by mutableStateOf<Map<String, Boolean>>(emptyMap())
         private set

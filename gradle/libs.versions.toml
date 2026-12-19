@@ -6,6 +6,7 @@ activityCompose = "1.12.4"
 serialization = "1.13.0"
 material3 = "1.5.0-alpha18"
 navigation3 = "1.2.2"
+glance = "1.2.0"
 
 [libraries]
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
@@ -16,6 +17,7 @@ compose-material3 = { module = "androidx.compose.material3:material3", version.r
 navigation3-runtime = { module = "androidx.navigation3:navigation3-runtime", version.ref = "navigation3" }
 navigation3-ui = { module = "androidx.navigation3:navigation3-ui", version.ref = "navigation3" }
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
+glance-appwidget = { module = "androidx.glance:glance-appwidget", version.ref = "glance" }
 serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 junit = { module = "junit:junit", version = "4.13.2" }
 

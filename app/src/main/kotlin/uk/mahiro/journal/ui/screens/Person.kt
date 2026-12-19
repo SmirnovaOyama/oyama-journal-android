@@ -161,6 +161,22 @@ fun AlertsScreen() {
 
 @Composable
 fun FeaturesScreen() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // The session in a notification needs leave to post one: asked as it's turned on, and on only if it's given.
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { given ->
+        if (given) Features.set(uk.mahiro.journal.outside.LiveUpdate.FEATURE, true)
+    }
+    val choose = { id: String, on: Boolean ->
+        when {
+            id != uk.mahiro.journal.outside.LiveUpdate.FEATURE || !on || uk.mahiro.journal.outside.LiveUpdate.allowed(context) -> Features.set(id, on)
+            android.os.Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED ->
+                ask.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            // Allowed, but the app's notifications are turned off in the phone's settings: that's where they're turned on.
+            else -> context.startActivity(
+                android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName),
+            )
+        }
+    }
     Page(title = tr("Features"), back = true) {
         item(key = "says") {
             T(tr("All of these are on by default. Turning one off hides it, but anything it saved (limits, medicines, products) is kept and comes back when you turn it on again."), Type.sm, m.onSurfaceVariant, Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
@@ -171,9 +187,9 @@ fun FeaturesScreen() {
                 item(key = "f-" + f.id) {
                     Segment(
                         k, g.items.size,
-                        onClick = { Features.set(f.id, !Features.on(f.id)) },
+                        onClick = { choose(f.id, !Features.on(f.id)) },
                         supporting = { T(tr(f.says), Type.sm) },
-                        trailing = { Toggle(Features.on(f.id)) { Features.set(f.id, it) } },
+                        trailing = { Toggle(Features.on(f.id)) { choose(f.id, it) } },
                     ) { T(tr(f.label)) }
                 }
             }

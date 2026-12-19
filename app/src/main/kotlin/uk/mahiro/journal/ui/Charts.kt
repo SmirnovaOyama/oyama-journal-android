@@ -23,6 +23,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -503,4 +506,156 @@ fun SessionChart(doses: List<ChartDose>, now: Long?, modifier: Modifier = Modifi
             readout(lines, bx.coerceIn(0f, max(0f, w - bw)), 4 * s, ground, edge)
         }
     }
+}
+
+/** One substance on the widget's picture of the night: its doses, and what's written over its stroke. */
+class NightRow(val doses: List<ChartDose>, val name: String, val stage: String, val ends: String?, val endsBare: String?)
+
+/** The night as a home screen widget draws it, which isn't the session's chart made small: a row a substance,
+ *  each with its own rise and fall from its first dose to its end, on one clock. What's behind is inked in and
+ *  what's ahead only pencilled, so where the ink stops is now. Each has its name and where it is written where
+ *  it begins, and when it ends where it ends.
+ *
+ *  Two pictures the same size, to lie one on the other: the strokes in their colours, and the words in white,
+ *  for the widget to tint with the text's colour as light or dark has it. `type` is a pixel to an sp. */
+fun nightStrokeBitmaps(rows: List<NightRow>, start: Long, end: Long, now: Long, w: Int, h: Int, s: Float, type: Float, nowWord: String?): Pair<android.graphics.Bitmap, android.graphics.Bitmap> {
+    val colours = androidx.compose.ui.graphics.ImageBitmap(w.coerceAtLeast(1), h.coerceAtLeast(1))
+    val words = android.graphics.Bitmap.createBitmap(w.coerceAtLeast(1), h.coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888)
+    if (rows.isEmpty()) return colours.asAndroidBitmap() to words
+    val live = now > start && now < end
+    val caption = if (nowWord != null && live) 15 * type else 0f
+    val per = (h - caption) / rows.size
+    // Short of room for both, the strokes alone.
+    val labelled = per >= 32 * s
+    val labelH = if (labelled) 17 * type else 0f
+    val thick = (per - labelH - 9 * s).coerceIn(5 * s, 26 * s)
+    val inset = 5 * s
+    val span = (end - start).toDouble().coerceAtLeast(1.0)
+    val x = { t: Double -> inset + ((t - start) / span).toFloat() * (w - 2 * inset) }
+    val nx = x(now.toDouble().coerceIn(start.toDouble(), end.toDouble()))
+    val peak = stackTop(rows.flatMap { it.doses })
+    val canvas = android.graphics.Canvas(words)
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE }
+    val bold = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 600, false)
+    val muted = 158
+    fun said(text: String, at: Float, baseline: Float, strong: Boolean) {
+        paint.typeface = if (strong) bold else android.graphics.Typeface.DEFAULT
+        paint.alpha = if (strong) 255 else muted
+        canvas.drawText(text, at, baseline, paint)
+    }
+    fun wide(text: String, strong: Boolean): Float {
+        paint.typeface = if (strong) bold else android.graphics.Typeface.DEFAULT
+        return paint.measureText(text)
+    }
+    androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+        androidx.compose.ui.unit.Density(1f), androidx.compose.ui.unit.LayoutDirection.Ltr,
+        androidx.compose.ui.graphics.Canvas(colours), androidx.compose.ui.geometry.Size(w.toFloat(), h.toFloat()),
+    ) {
+        rows.forEachIndexed { k, row ->
+            val top = k * per + (per - labelH - 3 * s - thick) / 2
+            val laneTop = top + labelH + (if (labelled) 3 * s else 0f)
+            val base = laneTop + thick
+            val colour = Tok.curves[row.doses[0].colorIndex % Tok.curves.size]
+            val pieces = stackPieces(row.doses, x) { base - (it / peak).toFloat().coerceIn(0f, 1f) * (thick - 1.5f * s) }
+            val from = x(row.doses.minOf { it.time }.toDouble())
+            val to = if (pieces.isEmpty()) from else lastX(pieces)
+            if (pieces.isNotEmpty()) {
+                val curve = piecesPath(pieces)
+                val filled = Path().apply {
+                    addPath(curve)
+                    lineTo(to, base)
+                    lineTo(firstX(pieces), base)
+                    close()
+                }
+                val line = Stroke(1.75f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                // Pencilled: all of it, pale, on the line it rises from.
+                drawLine(colour.copy(alpha = 0.5f), Offset(from, base), Offset(to, base), 1.75f * s, cap = StrokeCap.Round)
+                drawPath(filled, colour.copy(alpha = 0.14f))
+                drawPath(curve, colour.copy(alpha = 0.5f), style = line)
+                // Inked: what's already behind.
+                if (now > start) clipRect(right = if (now >= end) w.toFloat() else nx) {
+                    drawLine(colour, Offset(from, base), Offset(to, base), 1.75f * s, cap = StrokeCap.Round)
+                    drawPath(filled, colour)
+                    drawPath(curve, colour, style = line)
+                }
+            }
+            // Each dose: a ring on the line where it was taken, as the session's chart marks one.
+            for (d in row.doses.sortedBy { it.time }) {
+                val at = Offset(x(d.time.toDouble()), base)
+                drawCircle(Color.Black, 4.25f * s, at, blendMode = androidx.compose.ui.graphics.BlendMode.Clear)
+                drawCircle(colour, 3.25f * s, at, style = Stroke(1.75f * s))
+            }
+            // Now: the picture is cut there, and a fine line stands in the cut.
+            if (live) {
+                drawRect(Color.Black, Offset(nx - 1.5f * s, laneTop - 2 * s), androidx.compose.ui.geometry.Size(3 * s, thick + 7 * s), blendMode = androidx.compose.ui.graphics.BlendMode.Clear)
+                paint.alpha = 200
+                canvas.drawRoundRect(nx - 0.5f * s, laneTop - 3 * s, nx + 0.5f * s, base + 5 * s, s, s, paint)
+            }
+            if (labelled) {
+                paint.textSize = 12.5f * type
+                val gap = 5 * s
+                val room = 10 * s
+                val baseline = top + 12.5f * type
+                val nameW = wide(row.name, true)
+                val stageW = gap + wide(row.stage, false)
+                // Its name and where it is, where it begins. When it ends, where it ends: over the stroke's end where
+                // that's clear of the name, else beside its tip, else after the name; said shorter until it fits.
+                var stage = true
+                var ends: String? = null
+                var lx = (from - 4 * s).coerceIn(0f, max(0f, w - nameW - stageW))
+                var ex = 0f
+                var ey = baseline
+                val tip = min(to + 6 * s, w.toFloat())
+                val beside = base - 1.5f * s
+                val full = row.ends?.let { it to wide(it, false) }
+                val bare = row.endsBare?.let { it to wide(it, false) }
+                when {
+                    full == null || bare == null -> {}
+                    (to - full.second).coerceAtMost(w - full.second) >= lx + nameW + stageW + room -> { ends = full.first; ex = (to - full.second).coerceAtMost(w - full.second) }
+                    tip + full.second <= w -> { ends = full.first; ex = tip; ey = beside }
+                    tip + bare.second <= w -> { ends = bare.first; ex = tip; ey = beside }
+                    nameW + stageW + room + full.second <= w -> { ends = full.first; ex = w - full.second; lx = min(lx, ex - room - nameW - stageW) }
+                    else -> { stage = false; ends = full.first; ex = w - full.second; lx = (min(lx, ex - room - nameW)).coerceAtLeast(0f) }
+                }
+                said(row.name, lx, baseline, true)
+                if (stage) said(row.stage, lx + nameW + gap, baseline, false)
+                ends?.let { said(it, ex, ey, false) }
+            }
+        }
+        if (caption > 0f && nowWord != null) {
+            paint.textSize = 10.5f * type
+            val tw = wide(nowWord, false)
+            said(nowWord, (nx - tw / 2).coerceIn(0f, w - tw), h - 3.5f * type, false)
+        }
+    }
+    return colours.asAndroidBitmap() to words
+}
+
+/** The last four weeks as a home screen widget draws them when nothing is going on: a dot a day, a week a
+ *  row, today last, and a day with a session on it in that session's colour. In two pictures, as the night is. */
+fun restDaysBitmaps(days: List<Int?>, w: Int, h: Int, s: Float): Pair<android.graphics.Bitmap, android.graphics.Bitmap> {
+    val colours = androidx.compose.ui.graphics.ImageBitmap(w.coerceAtLeast(1), h.coerceAtLeast(1))
+    val marks = androidx.compose.ui.graphics.ImageBitmap(w.coerceAtLeast(1), h.coerceAtLeast(1))
+    val rows = ceil(days.size / 7.0).toInt().coerceAtLeast(1)
+    val across = w / 7f
+    val down = h.toFloat() / rows
+    val ring = min(min(across, down) / 2 - s, 9 * s)
+    val big = ring - 3 * s
+    val small = 1.6f * s
+    val at = { k: Int -> Offset(across * (k % 7 + 0.5f), down * (k / 7 + 0.5f)) }
+    fun scope(image: androidx.compose.ui.graphics.ImageBitmap, block: DrawScope.() -> Unit) = androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+        androidx.compose.ui.unit.Density(1f), androidx.compose.ui.unit.LayoutDirection.Ltr,
+        androidx.compose.ui.graphics.Canvas(image), androidx.compose.ui.geometry.Size(w.toFloat(), h.toFloat()), block,
+    )
+    scope(colours) {
+        days.forEachIndexed { k, colour -> if (colour != null) drawCircle(Color(colour), big, at(k)) }
+    }
+    scope(marks) {
+        days.forEachIndexed { k, colour ->
+            if (colour == null) drawCircle(Color.White, small, at(k), alpha = if (k == days.lastIndex) 1f else 0.34f)
+            // Today is ringed, whatever is on it.
+            if (k == days.lastIndex) drawCircle(Color.White, ring, at(k), alpha = 0.62f, style = Stroke(1.25f * s))
+        }
+    }
+    return colours.asAndroidBitmap() to marks.asAndroidBitmap()
 }

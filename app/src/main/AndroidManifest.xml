@@ -1,11 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- The emergency page's position, asked for only when "My location" is pressed. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- The compression beat's buzz. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- The session going on, in a notification that stays while it lasts: asked for only when it's turned on in Features. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- That notification as a Live Update, on Android 16. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <!-- The library the widgets are drawn with brings in WorkManager, which asks to see the state of the
+         network and to start with the phone, for work that waits on either. No work here does: the app
+         still has nothing to do with the network, and asks for neither. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />
 
     <application
         android:allowBackup="false"
@@ -18,12 +28,44 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- The session going on, moved on at each change while the app is closed. -->
+        <receiver
+            android:name=".outside.LiveReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <!-- The home screen's widgets: the session going on, and the app's ways in. -->
+        <receiver
+            android:name=".outside.SessionWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_session">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_session" />
+        </receiver>
+        <receiver
+            android:name=".outside.ShortcutsWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_shortcuts">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_shortcuts" />
+        </receiver>
         <!-- Hands a saved picture of a night to the app it's shared with. -->
         <provider
             android:name="androidx.core.content.FileProvider"

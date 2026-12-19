@@ -2,4 +2,9 @@
 <resources>
     <!-- The site's name is never translated. -->
     <string name="app_name" translatable="false">Oyama Journal</string>
+    <!-- What the home screen's widget picker says of each widget. Everything inside them is in the app's own words. -->
+    <string name="widget_session">Session</string>
+    <string name="widget_session_says">The session going on: where each thing is and when it ends.</string>
+    <string name="widget_shortcuts">Shortcuts</string>
+    <string name="widget_shortcuts_says">Log a dose, mix, safer use, and what to do in an emergency.</string>
 </resources>

@@ -17,6 +17,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.runtime.getValue
@@ -31,11 +33,11 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import uk.mahiro.journal.core.Boot
 import uk.mahiro.journal.core.Catalogue
 import uk.mahiro.journal.core.Features
 import uk.mahiro.journal.core.Journal
 import uk.mahiro.journal.core.Person
-import uk.mahiro.journal.core.Lang
 import uk.mahiro.journal.core.Store
 import uk.mahiro.journal.core.Words
 import uk.mahiro.journal.ui.AppShell
@@ -85,9 +87,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        Store.open(applicationContext)
-        Features.open(applicationContext)
-        Vault.open(applicationContext)
+        Boot.settingsAgain(applicationContext)
         // The account the app once signed in to is gone; what it kept on the phone goes with it.
         applicationContext.deleteSharedPreferences("account")
         applicationContext.deleteSharedPreferences("watch")
@@ -96,15 +96,32 @@ class MainActivity : ComponentActivity() {
             if (e == Lifecycle.Event.ON_STOP) Vault.hidden()
             if (e == Lifecycle.Event.ON_START) Vault.shown()
         })
+        uk.mahiro.journal.outside.Arrive.take(intent)
+        // The session going on, outside the app: worked out again whenever the journal, the lock,
+        // the language or the feature changes, a moment after the last change.
+        lifecycleScope.launch {
+            snapshotFlow { listOf(Journal.data, Features.on(uk.mahiro.journal.outside.LiveUpdate.FEATURE), Vault.on, Vault.shut, Words.lang, Store.theme) }
+                .collectLatest {
+                    delay(400)
+                    withContext(Dispatchers.Default) {
+                        runCatching { uk.mahiro.journal.outside.LiveUpdate.refresh(applicationContext) }
+                        runCatching { uk.mahiro.journal.outside.Widgets.previews(applicationContext) }
+                    }
+                }
+        }
         setContent { App() }
     }
-}
 
-/** What the lock seals, read once it's open. */
-private fun openPrivate(context: android.content.Context) {
-    Store.openSealed()
-    Person.open(context)
-    Journal.open(context.filesDir)
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        uk.mahiro.journal.outside.Arrive.take(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // A notification allowed or forbidden in the phone's settings while the app was away.
+        lifecycleScope.launch(Dispatchers.Default) { runCatching { uk.mahiro.journal.outside.LiveUpdate.refresh(applicationContext) } }
+    }
 }
 
 @Composable
@@ -127,12 +144,7 @@ fun App() {
     var ready by remember { mutableStateOf(Catalogue.ready) }
     LaunchedEffect(Unit) {
         if (ready) return@LaunchedEffect
-        withContext(Dispatchers.IO) {
-            val read = { path: String -> context.assets.open(path).bufferedReader().use { it.readText() } }
-            Words.speak(Lang.of(Store.langTag) ?: Lang.device(), read)
-            if (!Vault.shut) openPrivate(context)
-            Catalogue.open(read)
-        }
+        withContext(Dispatchers.IO) { Boot.all(context) }
         ready = true
     }
     // With the lock on, the app's own preview among recent apps shows nothing.
@@ -145,12 +157,16 @@ fun App() {
             Crossfade(ready, animationSpec = Motion.effects(), label = "ready") { open ->
                 if (!open) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
                 else if (Vault.shut) LockScreen {
-                    openPrivate(context)
+                    Boot.openPrivate(context)
                     Vault.opened()
                 }
                 else {
                     // Where the reader is outlives a change of language; the pages themselves are drawn again in the new one.
                     val nav = remember { Nav(if (Journal.data.ingestions.isEmpty()) Tab.Search else Tab.Journal) }
+                    // Where a widget or a notification asked the app to open, once it's through the intro.
+                    LaunchedEffect(uk.mahiro.journal.outside.Arrive.pending, Store.onboarded) {
+                        if (Store.onboarded) uk.mahiro.journal.outside.Arrive.go(nav)
+                    }
                     key(Words.lang) {
                         Crossfade(Store.onboarded, animationSpec = Motion.effects(), label = "intro") { through ->
                             if (!through) Onboarding()

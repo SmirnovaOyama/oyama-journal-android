@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.Dp
@@ -56,7 +57,7 @@ import kotlin.math.sin
    substance's structure as lib/molsvg.ts draws it. Path data comes from the
    site's sources (gen/Drawings.kt, assets/mol); here it is only inked. */
 
-private val parsed = HashMap<String, Path>()
+private val parsed = java.util.concurrent.ConcurrentHashMap<String, Path>()
 private fun pathOf(d: String): Path = parsed.getOrPut(d) { PathParser().parsePathString(d).toPath() }
 
 private fun pen(width: Float) = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -148,6 +149,34 @@ fun Glyph(name: String, size: Dp = 24.dp, color: Color = LocalContentColor.curre
             }
         }
     }
+}
+
+/** A line icon or a doodle's lines as a picture, for where nothing is drawn as it's shown: a
+ *  notification's icon, a widget's buttons. In one colour, on nothing. */
+fun inkedBitmap(name: String, px: Int, color: Color = Color.White, stroke: Float = 1.9f): android.graphics.Bitmap {
+    val glyph = GLYPHS[name] ?: OWN[name]
+    val strokes = glyph ?: DOODLES[name] ?: emptyList()
+    val grid = if (glyph != null) 24f else 40f
+    val image = androidx.compose.ui.graphics.ImageBitmap(px, px)
+    androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+        androidx.compose.ui.unit.Density(1f), androidx.compose.ui.unit.LayoutDirection.Ltr,
+        androidx.compose.ui.graphics.Canvas(image), androidx.compose.ui.geometry.Size(px.toFloat(), px.toFloat()),
+    ) {
+        scale(px / grid, pivot = Offset.Zero) {
+            for (s in strokes) {
+                val p = pathOf(s.d)
+                when {
+                    glyph != null && s.fill == TINT -> drawPath(p, color, alpha = 0.28f)
+                    glyph != null && s.fill == INK -> {
+                        drawPath(p, color)
+                        drawPath(p, color, style = pen(stroke))
+                    }
+                    s.stroke -> drawPath(p, color, style = pen(if (s.w > 0f) (if (glyph != null) stroke * s.w else s.w) else stroke))
+                }
+            }
+        }
+    }
+    return image.asAndroidBitmap()
 }
 
 /** One of the washed drawings. With `line` set it is drawn as lines only, in that colour (a tab's icon). */
