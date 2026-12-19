@@ -108,22 +108,28 @@ only after the disclaimer on a substance's page is ticked, as on the site.
 
 Two widgets for the home screen (`outside/Widgets.kt`, drawn with Glance).
 Session isn't the journal's card made small. With a session going on it is
-the time left, counting down, over a row for each substance: its own rise and
-fall from its first dose to its end, inked as far as now and pencilled from
-there on, with its name and where it is written where it begins and when it
-ends where it ends. With nothing going on it is how long ago the last session
+the time left, counting down, over a line for each substance (its name, where
+it is, when it ends) and the night's curves laid one over another as the
+session's chart has them, inked as far as now and pencilled from there on.
+With nothing going on it is how long ago the last session
 was, over the last four weeks a dot a day. Down its side are Log a dose and
 the emergency page. Shortcuts
 is the ways in: log, mix, safer use, emergency. The curves and the icons are
 the app's own drawings, made into pictures; the widget picker shows the
-intro's example night, never the journal.
+intro's example night, never the journal. From Android 15 the app makes the
+picker's pictures itself, in its own language and colours, and makes them
+again after each update, since the system forgets them then. Until it has,
+and before Android 15, the picker shows the pictures built into the app
+(`res/drawable-nodpi`, `res/drawable-night-nodpi`), in the phone's language.
 
 The session going on can also stay in a notification (`outside/LiveUpdate.kt`;
 Settings, Features, Session in a notification, off until turned on, and the
 only thing the app asks leave to notify for). On Android 16 it is a Live
 Update, the nearest thing to the Dynamic Island: a chip in the status bar
 counting down to the end, and in the shade where each substance is, in
-words, over a bar of how far through the night it is. Before Android 16 it is an ordinary notification
+words, over a bar of how far through the night it is. A Live Update's bar
+can only be one bar, so each substance's own curve is in the notification's
+picture, beside the words. Before Android 16 it is an ordinary notification
 that stays.
 
 What is shown is worked out once, while the journal is open, for the rest of

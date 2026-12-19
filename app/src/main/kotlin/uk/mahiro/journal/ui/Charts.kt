@@ -508,118 +508,112 @@ fun SessionChart(doses: List<ChartDose>, now: Long?, modifier: Modifier = Modifi
     }
 }
 
-/** One substance on the widget's picture of the night: its doses, and what's written over its stroke. */
+/** One substance on the widget's picture of the night: its doses, and what's written of it. */
 class NightRow(val doses: List<ChartDose>, val name: String, val stage: String, val ends: String?, val endsBare: String?)
 
-/** The night as a home screen widget draws it, which isn't the session's chart made small: a row a substance,
- *  each with its own rise and fall from its first dose to its end, on one clock. What's behind is inked in and
- *  what's ahead only pencilled, so where the ink stops is now. Each has its name and where it is written where
- *  it begins, and when it ends where it ends.
+/** The night as a home screen widget draws it with the substances laid one over another, as the session's chart
+ *  has them: one line they all rise from, on one clock, inked as far as now and pencilled from there on. Above
+ *  it a line a substance, by its colour: its name, where it is, and when it ends.
  *
- *  Two pictures the same size, to lie one on the other: the strokes in their colours, and the words in white,
+ *  Two pictures the same size, to lie one on the other: the curves in their colours, and the words in white,
  *  for the widget to tint with the text's colour as light or dark has it. `type` is a pixel to an sp. */
-fun nightStrokeBitmaps(rows: List<NightRow>, start: Long, end: Long, now: Long, w: Int, h: Int, s: Float, type: Float, nowWord: String?): Pair<android.graphics.Bitmap, android.graphics.Bitmap> {
+fun nightOverlayBitmaps(rows: List<NightRow>, start: Long, end: Long, now: Long, w: Int, h: Int, s: Float, type: Float, nowWord: String?): Pair<android.graphics.Bitmap, android.graphics.Bitmap> {
     val colours = androidx.compose.ui.graphics.ImageBitmap(w.coerceAtLeast(1), h.coerceAtLeast(1))
     val words = android.graphics.Bitmap.createBitmap(w.coerceAtLeast(1), h.coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888)
     if (rows.isEmpty()) return colours.asAndroidBitmap() to words
     val live = now > start && now < end
-    val caption = if (nowWord != null && live) 15 * type else 0f
-    val per = (h - caption) / rows.size
-    // Short of room for both, the strokes alone.
-    val labelled = per >= 32 * s
-    val labelH = if (labelled) 17 * type else 0f
-    val thick = (per - labelH - 9 * s).coerceIn(5 * s, 26 * s)
+    val lineH = 17 * type
+    // Short of room for both, the curves alone.
+    val labelled = h - rows.size * lineH - 15 * type >= 34 * s
+    val caption = if (nowWord != null && live && labelled) 15 * type else 0f
+    val labels = if (labelled) rows.size * lineH + 4 * s else 0f
+    val top = labels + 4 * s
+    val base = h - caption - 6 * s
     val inset = 5 * s
     val span = (end - start).toDouble().coerceAtLeast(1.0)
     val x = { t: Double -> inset + ((t - start) / span).toFloat() * (w - 2 * inset) }
     val nx = x(now.toDouble().coerceIn(start.toDouble(), end.toDouble()))
     val peak = stackTop(rows.flatMap { it.doses })
+    val y = { l: Double -> base - (l / peak).toFloat().coerceIn(0f, 1f) * (base - top - 1.5f * s) }
     val canvas = android.graphics.Canvas(words)
     val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE }
     val bold = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 600, false)
-    val muted = 158
     fun said(text: String, at: Float, baseline: Float, strong: Boolean) {
         paint.typeface = if (strong) bold else android.graphics.Typeface.DEFAULT
-        paint.alpha = if (strong) 255 else muted
+        paint.alpha = if (strong) 255 else 158
         canvas.drawText(text, at, baseline, paint)
     }
     fun wide(text: String, strong: Boolean): Float {
         paint.typeface = if (strong) bold else android.graphics.Typeface.DEFAULT
         return paint.measureText(text)
     }
+    val clear = androidx.compose.ui.graphics.BlendMode.Clear
     androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
         androidx.compose.ui.unit.Density(1f), androidx.compose.ui.unit.LayoutDirection.Ltr,
         androidx.compose.ui.graphics.Canvas(colours), androidx.compose.ui.geometry.Size(w.toFloat(), h.toFloat()),
     ) {
-        rows.forEachIndexed { k, row ->
-            val top = k * per + (per - labelH - 3 * s - thick) / 2
-            val laneTop = top + labelH + (if (labelled) 3 * s else 0f)
-            val base = laneTop + thick
-            val colour = Tok.curves[row.doses[0].colorIndex % Tok.curves.size]
-            val pieces = stackPieces(row.doses, x) { base - (it / peak).toFloat().coerceIn(0f, 1f) * (thick - 1.5f * s) }
-            val from = x(row.doses.minOf { it.time }.toDouble())
-            val to = if (pieces.isEmpty()) from else lastX(pieces)
-            if (pieces.isNotEmpty()) {
-                val curve = piecesPath(pieces)
-                val filled = Path().apply {
-                    addPath(curve)
-                    lineTo(to, base)
-                    lineTo(firstX(pieces), base)
-                    close()
-                }
-                val line = Stroke(1.75f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                // Pencilled: all of it, pale, on the line it rises from.
-                drawLine(colour.copy(alpha = 0.5f), Offset(from, base), Offset(to, base), 1.75f * s, cap = StrokeCap.Round)
-                drawPath(filled, colour.copy(alpha = 0.14f))
-                drawPath(curve, colour.copy(alpha = 0.5f), style = line)
-                // Inked: what's already behind.
-                if (now > start) clipRect(right = if (now >= end) w.toFloat() else nx) {
-                    drawLine(colour, Offset(from, base), Offset(to, base), 1.75f * s, cap = StrokeCap.Round)
-                    drawPath(filled, colour)
-                    drawPath(curve, colour, style = line)
-                }
+        // The line they rise from, in the words' colour.
+        paint.alpha = 46
+        canvas.drawRect(0f, base - 0.5f * s, w.toFloat(), base + 0.5f * s, paint)
+        val line = Stroke(1.75f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val drawn = rows.map { row ->
+            val pieces = stackPieces(row.doses, x, y)
+            Triple(row, pieces, Tok.curves[row.doses[0].colorIndex % Tok.curves.size])
+        }.filter { it.second.isNotEmpty() }
+            // The longest behind, so a short one over it isn't hidden.
+            .sortedByDescending { lastX(it.second) - firstX(it.second) }
+        val shapes = drawn.map { (_, pieces, _) ->
+            val curve = piecesPath(pieces)
+            curve to Path().apply {
+                addPath(curve)
+                lineTo(lastX(pieces), base)
+                lineTo(firstX(pieces), base)
+                close()
             }
-            // Each dose: a ring on the line where it was taken, as the session's chart marks one.
-            for (d in row.doses.sortedBy { it.time }) {
-                val at = Offset(x(d.time.toDouble()), base)
-                drawCircle(Color.Black, 4.25f * s, at, blendMode = androidx.compose.ui.graphics.BlendMode.Clear)
-                drawCircle(colour, 3.25f * s, at, style = Stroke(1.75f * s))
+        }
+        // Pencilled: all of each, pale.
+        drawn.forEachIndexed { k, (_, _, colour) ->
+            drawPath(shapes[k].second, colour.copy(alpha = 0.14f))
+            drawPath(shapes[k].first, colour.copy(alpha = 0.55f), style = line)
+        }
+        // Inked: what's already behind, each cut clear of the one under it.
+        if (now > start) clipRect(right = if (now >= end) w.toFloat() else nx) {
+            drawn.forEachIndexed { k, (_, _, colour) ->
+                drawPath(shapes[k].second, Color.Black, blendMode = clear)
+                if (k > 0) drawPath(shapes[k].first, Color.Black, style = Stroke(5 * s, cap = StrokeCap.Round, join = StrokeJoin.Round), blendMode = clear)
+                drawPath(shapes[k].second, colour)
+                drawPath(shapes[k].first, colour, style = line)
             }
-            // Now: the picture is cut there, and a fine line stands in the cut.
-            if (live) {
-                drawRect(Color.Black, Offset(nx - 1.5f * s, laneTop - 2 * s), androidx.compose.ui.geometry.Size(3 * s, thick + 7 * s), blendMode = androidx.compose.ui.graphics.BlendMode.Clear)
-                paint.alpha = 200
-                canvas.drawRoundRect(nx - 0.5f * s, laneTop - 3 * s, nx + 0.5f * s, base + 5 * s, s, s, paint)
-            }
-            if (labelled) {
-                paint.textSize = 12.5f * type
-                val gap = 5 * s
-                val room = 10 * s
-                val baseline = top + 12.5f * type
+        }
+        // Each dose: a ring on the line where it was taken, as the session's chart marks one.
+        for (row in rows) for (d in row.doses.sortedBy { it.time }) {
+            val at = Offset(x(d.time.toDouble()), base)
+            drawCircle(Color.Black, 4.25f * s, at, blendMode = clear)
+            drawCircle(Tok.curves[d.colorIndex % Tok.curves.size], 3.25f * s, at, style = Stroke(1.75f * s))
+        }
+        // Now: the picture is cut there, and a fine line stands in the cut.
+        if (live) {
+            drawRect(Color.Black, Offset(nx - 1.5f * s, top - 2 * s), androidx.compose.ui.geometry.Size(3 * s, base - top + 7 * s), blendMode = clear)
+            paint.alpha = 200
+            canvas.drawRoundRect(nx - 0.5f * s, top - 3 * s, nx + 0.5f * s, base + 5 * s, s, s, paint)
+        }
+        if (labelled) {
+            paint.textSize = 12.5f * type
+            val gap = 5 * s
+            val room = 10 * s
+            val left = 13 * s
+            rows.forEachIndexed { k, row ->
+                val baseline = k * lineH + 12.5f * type
+                drawCircle(Tok.curves[row.doses[0].colorIndex % Tok.curves.size], 3.5f * s, Offset(4 * s, baseline - 4.25f * type))
                 val nameW = wide(row.name, true)
                 val stageW = gap + wide(row.stage, false)
-                // Its name and where it is, where it begins. When it ends, where it ends: over the stroke's end where
-                // that's clear of the name, else beside its tip, else after the name; said shorter until it fits.
-                var stage = true
-                var ends: String? = null
-                var lx = (from - 4 * s).coerceIn(0f, max(0f, w - nameW - stageW))
-                var ex = 0f
-                var ey = baseline
-                val tip = min(to + 6 * s, w.toFloat())
-                val beside = base - 1.5f * s
-                val full = row.ends?.let { it to wide(it, false) }
-                val bare = row.endsBare?.let { it to wide(it, false) }
-                when {
-                    full == null || bare == null -> {}
-                    (to - full.second).coerceAtMost(w - full.second) >= lx + nameW + stageW + room -> { ends = full.first; ex = (to - full.second).coerceAtMost(w - full.second) }
-                    tip + full.second <= w -> { ends = full.first; ex = tip; ey = beside }
-                    tip + bare.second <= w -> { ends = bare.first; ex = tip; ey = beside }
-                    nameW + stageW + room + full.second <= w -> { ends = full.first; ex = w - full.second; lx = min(lx, ex - room - nameW - stageW) }
-                    else -> { stage = false; ends = full.first; ex = w - full.second; lx = (min(lx, ex - room - nameW)).coerceAtLeast(0f) }
-                }
-                said(row.name, lx, baseline, true)
-                if (stage) said(row.stage, lx + nameW + gap, baseline, false)
-                ends?.let { said(it, ex, ey, false) }
+                // When it ends is at the line's end; said shorter, then without where it is, until it fits.
+                val ends = listOfNotNull(row.ends, row.endsBare).firstOrNull { left + nameW + stageW + room + wide(it, false) <= w }
+                    ?: row.endsBare?.takeIf { left + nameW + room + wide(it, false) <= w }
+                val stage = ends == null || left + nameW + stageW + room + wide(ends, false) <= w
+                said(row.name, left, baseline, true)
+                if (stage) said(row.stage, left + nameW + gap, baseline, false)
+                ends?.let { said(it, w - wide(it, false), baseline, false) }
             }
         }
         if (caption > 0f && nowWord != null) {
