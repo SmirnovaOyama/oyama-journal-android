@@ -264,6 +264,9 @@ class LiveReceiver : BroadcastReceiver() {
                 // The app replaced by a newer one: its alarms went with the old one, so the night is worked
                 // out again where the journal can be read, and left for the app's next opening where it can't.
                 if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+                    // The system forgot the widget picker's pictures with the old app: made again, without
+                    // waiting for the app to be opened.
+                    Widgets.previewsNow(app)
                     if (Boot.readable(app)) LiveUpdate.refresh(app)
                     return@launch
                 }

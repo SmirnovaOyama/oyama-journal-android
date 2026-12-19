@@ -53,7 +53,9 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
+import android.util.Log
 import java.util.Calendar
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -92,21 +94,40 @@ object Widgets {
     fun placed(context: Context): Boolean =
         AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, SessionWidgetReceiver::class.java)).isNotEmpty()
 
-    /** The pictures the widget picker shows of each (Android 15 on): made again when the app, its
-     *  language or its light and dark change, and not otherwise, since the system counts how often. */
+    private val setting = AtomicBoolean(false)
+
+    /** The pictures the widget picker shows of each (Android 15 on; before that, and until these are made,
+     *  the picker has the pictures the app is built with). Made again when the app is installed or updated,
+     *  since the system forgets them then, and when its language or its light and dark change; not
+     *  otherwise, since the system counts how often and refuses past a few times an hour. */
     fun previews(context: Context) {
+        LiveUpdate.scope.launch { previewsNow(context) }
+    }
+
+    /** As [previews], and done when it returns. */
+    suspend fun previewsNow(context: Context) {
         if (Build.VERSION.SDK_INT < 35) return
         val app = context.applicationContext
+        // The words and the colours first: asked for with nothing of the app running, they aren't read yet.
+        withContext(Dispatchers.IO) { Boot.all(app) }
         val prefs = app.getSharedPreferences("oyama", Context.MODE_PRIVATE)
-        val made = "${BuildConfig.VERSION_CODE}|${BuildConfig.VERSION_NAME}|${Words.lang}|${Store.theme}|5"
+        val installed = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime }.getOrDefault(0L)
+        val made = "$installed|${Words.lang}|${Store.theme}|6"
         if (prefs.getString("widgetPreviews", null) == made) return
-        LiveUpdate.scope.launch {
-            runCatching {
-                val manager = GlanceAppWidgetManager(app)
-                val a = manager.setWidgetPreviews(SessionWidgetReceiver::class)
-                val b = manager.setWidgetPreviews(ShortcutsWidgetReceiver::class)
-                if (a == GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS && b == a) prefs.edit().putString("widgetPreviews", made).apply()
-            }
+        // One at a time: two asked for at once would each count against what the system allows.
+        if (!setting.compareAndSet(false, true)) return
+        try {
+            val manager = GlanceAppWidgetManager(app)
+            val a = manager.setWidgetPreviews(SessionWidgetReceiver::class)
+            val b = manager.setWidgetPreviews(ShortcutsWidgetReceiver::class)
+            // Refused for now, it's asked again the next time the app is opened.
+            if (a == GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS && b == a) prefs.edit().putString("widgetPreviews", made).apply()
+            else Log.w("Widgets", "The widget previews were refused for now ($a, $b)")
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            Log.w("Widgets", "The widget previews couldn't be made", e)
+        } finally {
+            setting.set(false)
         }
     }
 

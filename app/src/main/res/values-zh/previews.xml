@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The pictures the widget picker shows until the app has made its own (outside/Widgets.kt), and before
+     Android 15 always: the intro's example night, in this language. Light here, dark in drawable-night-nodpi. -->
+<resources>
+    <drawable name="widget_session_preview">@drawable/preview_session_hans</drawable>
+    <drawable name="widget_shortcuts_preview">@drawable/preview_shortcuts_hans</drawable>
+</resources>

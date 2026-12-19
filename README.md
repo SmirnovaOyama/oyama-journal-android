@@ -116,7 +116,11 @@ was, over the last four weeks a dot a day. Down its side are Log a dose and
 the emergency page. Shortcuts
 is the ways in: log, mix, safer use, emergency. The curves and the icons are
 the app's own drawings, made into pictures; the widget picker shows the
-intro's example night, never the journal.
+intro's example night, never the journal. From Android 15 the app makes the
+picker's pictures itself, in its own language and colours, and makes them
+again after each update, since the system forgets them then. Until it has,
+and before Android 15, the picker shows the pictures built into the app
+(`res/drawable-nodpi`, `res/drawable-night-nodpi`), in the phone's language.
 
 The session going on can also stay in a notification (`outside/LiveUpdate.kt`;
 Settings, Features, Session in a notification, off until turned on, and the

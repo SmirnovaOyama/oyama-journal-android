@@ -3,6 +3,7 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_session_says"
     android:initialLayout="@layout/glance_default_loading_layout"
+    android:previewImage="@drawable/widget_session_preview"
     android:minWidth="160dp"
     android:minHeight="110dp"
     android:minResizeWidth="160dp"
