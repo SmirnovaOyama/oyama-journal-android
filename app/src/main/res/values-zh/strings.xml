@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_session">场次</string>
+    <string name="widget_session_says">进行中的场次：每种物质所处的阶段，以及何时结束。</string>
+    <string name="widget_shortcuts">快捷方式</string>
+    <string name="widget_shortcuts_says">记录用药、混用、安全使用，以及紧急情况的处理方式。</string>
+</resources>

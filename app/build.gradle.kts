@@ -63,7 +63,7 @@ android {
         targetSdk = 36
         // Each build by the workflow counts one up, so a later one installs over an earlier.
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0.0"
+        versionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.1.0"
     }
 
     signingConfigs {
@@ -123,5 +123,6 @@ dependencies {
     implementation(libs.navigation3.ui)
     implementation(libs.activity.compose)
     implementation(libs.serialization.json)
+    implementation(libs.glance.appwidget)
     testImplementation(libs.junit)
 }

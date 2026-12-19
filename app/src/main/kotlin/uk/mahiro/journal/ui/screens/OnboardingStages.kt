@@ -303,6 +303,22 @@ private val NIGHTS = listOf(
 /** Each substance keeps its colour from one session to the next. */
 private val HUE = mapOf("Estradiol valerate" to 0, "Nicotine" to 1, "Caffeine" to 2, "Melatonin" to 3, "Alcohol" to 5, "L-Theanine" to 7)
 
+/** One of them as a session's chart draws it, "now" partway through. The first is also the example
+ *  the home screen's widget picker shows: never the reader's own journal. */
+fun exampleDoses(now: Long, night: Int = 0): List<ChartDose> = NIGHTS[night].doses.mapIndexed { j, t ->
+    ChartDose(
+        id = "$night-$j",
+        time = now - t.ago * 60_000L,
+        course = Course(firstEffects = t.course[0].toDouble(), peakStart = t.course[1].toDouble(), peakEnd = t.course[2].toDouble(), over = t.course[3].toDouble(), afterEnd = null, total = null),
+        strength = t.strength,
+        group = t.name,
+        label = tr(t.name),
+        colorIndex = HUE.getValue(t.name),
+        category = null,
+        wording = Wording.Feel,
+    )
+}
+
 /* The night on the chart fades out where it stands; once it has gone the
    next is drawn the way the journal draws a session: dots land, curves are
    inked left to right, "now" comes last. Drawn again each time the page is
@@ -322,19 +338,7 @@ fun JournalStage(active: Boolean) {
     }
     LaunchedEffect(active) { if (active) visit++ }
     val night = NIGHTS[shown]
-    val doses = night.doses.mapIndexed { j, t ->
-        ChartDose(
-            id = "$shown-$j",
-            time = now - t.ago * 60_000L,
-            course = Course(firstEffects = t.course[0].toDouble(), peakStart = t.course[1].toDouble(), peakEnd = t.course[2].toDouble(), over = t.course[3].toDouble(), afterEnd = null, total = null),
-            strength = t.strength,
-            group = t.name,
-            label = tr(t.name),
-            colorIndex = HUE.getValue(t.name),
-            category = null,
-            wording = Wording.Feel,
-        )
-    }
+    val doses = exampleDoses(now, shown)
     Column(Modifier.fillMaxWidth().graphicsLayer { alpha = ink.value }) {
         key(visit, shown) { SessionChart(doses, now, touch = false) }
         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
