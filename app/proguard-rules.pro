@@ -4,3 +4,6 @@
 # the second a widget never stops loading.
 -keep class * extends androidx.room.RoomDatabase { <init>(); }
 -keep class * extends androidx.work.InputMerger { <init>(); }
+# Glance remembers which widget on the home screen is which by its class's name. Without this the two are
+# made one class, and drawing the Session widget again draws it over Shortcuts too.
+-keep class * extends androidx.glance.appwidget.GlanceAppWidget
