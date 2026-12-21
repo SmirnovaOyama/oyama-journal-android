@@ -167,12 +167,13 @@ fun SettingsScreen() {
                 SectionTitle(tr("Display"))
                 // Only once the disclaimer has been ticked on a substance's page: turning it on is done there, with the disclaimer.
                 val cn = Words.isZh && Store.cnDoses
-                val rows = if (cn) 4 else 3
+                val rows = if (cn) 5 else 4
                 SettingsRow(0, rows, tr("Language"), value = Words.lang.label, trailing = { Chevron() }) { nav.push(Screen.SettingsPage("language")) }
                 SettingsRow(1, rows, tr("Appearance"), value = THEMES.first { it.first == Store.theme }.second(), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("appearance")) }
                 SettingsRow(2, rows, tr("Curve colours"), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("colours")) }
+                SettingsRow(3, rows, tr("Under the curves"), value = SHADES.first { it.first == Store.shade }.second(), trailing = { Chevron() }) { nav.push(Screen.SettingsPage("shade")) }
                 if (cn) Segment(
-                    3, rows,
+                    4, rows,
                     onClick = { Store.chooseCnDoses(false) },
                     supporting = { T(tr("Shown on this device after the disclaimer was ticked. Turn this off to hide them again."), Type.sm) },
                     trailing = { uk.mahiro.journal.ui.Toggle(true) { Store.chooseCnDoses(false) } },
@@ -267,7 +268,7 @@ private val THEMES: List<Pair<String, () -> String>> = listOf("system" to { tr("
 
 /** One thing chosen from a few, on a page of its own: each a row, the one in use ticked. */
 @Composable
-internal fun <K> ChoicePage(title: String, choices: List<Pair<K, String>>, chosen: K, onChoose: (K) -> Unit) {
+internal fun <K> ChoicePage(title: String, choices: List<Pair<K, String>>, chosen: K, note: String? = null, onChoose: (K) -> Unit) {
     Page(title = title, back = true) {
         item(key = "choices") {
             Column {
@@ -276,6 +277,7 @@ internal fun <K> ChoicePage(title: String, choices: List<Pair<K, String>>, chose
                 }
             }
         }
+        if (note != null) item(key = "note") { Footnote(note, Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) }
     }
 }
 
@@ -284,6 +286,34 @@ fun LanguageScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     ChoicePage(tr("Language"), listOf(Lang.Hans, Lang.Hant, Lang.En).map { it to it.label }, Words.lang) { next -> scope.launch { speak(context, next) } }
+}
+
+/** What is drawn under a session's curves. */
+private val SHADES: List<Pair<String, () -> String>> = listOf("seasons" to { tr("Four seasons") }, "plain" to { tr("Plain shading") }, "none" to { tr("Off") })
+
+@Composable
+fun ShadeScreen() {
+    val choices = SHADES.map { it.first to it.second() }
+    Page(title = tr("Under the curves"), back = true) {
+        item(key = "choices") {
+            Column {
+                choices.forEachIndexed { n, (k, label) ->
+                    Segment(n, choices.size, onClick = { Store.chooseShade(k) }, trailing = if (k == Store.shade) ({ Glyph("check", 22.dp, m.primary, stroke = 2.4f) }) else null) { T(label) }
+                }
+            }
+        }
+        // Only the seasons have colours of their own to be drawn in.
+        if (Store.shade == "seasons") item(key = "colourful") {
+            Segment(
+                0, 1,
+                modifier = Modifier.padding(top = 20.dp),
+                onClick = { Store.chooseShadeColourful(!Store.shadeColourful) },
+                supporting = { T(tr("Each season in its own colour: spring green, blossom pink, summer gold, autumn red."), Type.sm) },
+                trailing = { uk.mahiro.journal.ui.Toggle(Store.shadeColourful) { Store.chooseShadeColourful(it) } },
+            ) { T(tr("Colourful")) }
+        }
+        item(key = "note") { Footnote(tr("Four seasons: A Borrowed Spring has a session as a small year, the wind rising, the blossom opening, the cicadas singing, the leaves coming down. Under each curve, each stage is drawn in lines of its own."), Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) }
+    }
 }
 
 @Composable

@@ -396,6 +396,14 @@ private val EXTRA: Map<String, Pair<String, String>> = mapOf(
         ("日誌對自訂物質一無所知：沒有劑量刻度、時程或混用提醒，只會照您寫的記下。" to "日志对自定义物质一无所知：没有剂量刻度、时程或混用提醒，只会照您写的记下。"),
     "Delete this description" to ("刪除此描述" to "删除此描述"),
     "Curve colours" to ("曲線顏色" to "曲线颜色"),
+    "Under the curves" to ("曲線下方" to "曲线下方"),
+    "Four seasons" to ("四季" to "四季"),
+    "Plain shading" to ("平塗" to "平涂"),
+    "Colourful" to ("彩色" to "彩色"),
+    "Each season in its own colour: spring green, blossom pink, summer gold, autumn red." to
+        ("每個季節用自己的顏色：春綠、櫻粉、夏金、秋紅。" to "每个季节用自己的颜色：春绿、樱粉、夏金、秋红。"),
+    "Four seasons: A Borrowed Spring has a session as a small year, the wind rising, the blossom opening, the cicadas singing, the leaves coming down. Under each curve, each stage is drawn in lines of its own." to
+        ("四季：〈借一陣春風〉把一次用藥比作一個小小的年：風起、花開、蟬鳴、葉落。曲線下方的每個階段，各用自己的線條畫出。" to "四季：《借一阵春风》把一次用药比作一个小小的年：风起、花开、蝉鸣、叶落。曲线下方的每个阶段，各用自己的线条画出。"),
     "Colour {0}" to ("顏色 {0}" to "颜色 {0}"),
     "A substance gets a colour the first time you log it." to ("第一次記錄某種物質時，它會得到一個顏色。" to "第一次记录某种物质时，它会得到一个颜色。"),
     "Each substance keeps one colour on every chart. They’re handed out in order; change any of them here." to

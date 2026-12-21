@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.layout
@@ -57,6 +58,7 @@ import uk.mahiro.journal.core.trNamed
 import uk.mahiro.journal.core.trSense
 import uk.mahiro.journal.core.trendOf
 import uk.mahiro.journal.ui.Block
+import uk.mahiro.journal.ui.bleed
 import uk.mahiro.journal.ui.Bucket
 import uk.mahiro.journal.ui.Gap
 import uk.mahiro.journal.ui.Glyph
@@ -167,7 +169,7 @@ fun OverviewStats(now: Long, modifier: Modifier = Modifier, onWeight: () -> Unit
                 val words = b?.span ?: trNamed("{sessions} {range}", "sessions" to tr(if (sessions.size == 1) "session" else "sessions"), "range" to trSense(RANGE_WORDS.getValue(range), "range"))
                 T(words, Type.sm, if (b != null) m.onSurface else m.onSurfaceVariant, Modifier.padding(bottom = 6.dp))
             }
-            StackedBars(buckets, names = { k -> rows.firstOrNull { it.first == k }?.second?.name ?: k }, idle = "", modifier = Modifier.padding(top = 20.dp), onRead = { read = it })
+            StackedBars(buckets, names = { k -> rows.firstOrNull { it.first == k }?.second?.name ?: k }, idle = "", modifier = Modifier.padding(top = 20.dp).bleed(), onRead = { read = it }, height = 136.dp)
         }
 
         if (rows.isNotEmpty()) {
@@ -176,6 +178,8 @@ fun OverviewStats(now: Long, modifier: Modifier = Modifier, onWeight: () -> Unit
             // as a dot a chart column, and how tolerant it leaves you now as a ring.
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (pair in rows.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // The line on how often is kept, blank, beside a card that has one, so the two stand the same height.
+                    val often = pair.any { (k, _) -> trends[k]?.recent != null }
                     for ((k, r) in pair) {
                         val n = if (b != null) countIn(k, b) else r.sessions
                         val lvl = levels[k] ?: levels[activeIngredientOf(k)]
@@ -183,6 +187,7 @@ fun OverviewStats(now: Long, modifier: Modifier = Modifier, onWeight: () -> Unit
                             name = r.name,
                             last = agoShort(r.last, now).let { if (zh) tr("Last {0}", it) else it },
                             trend = trends[k],
+                            often = often,
                             sessions = n,
                             quiet = b != null && n == 0,
                             tolerance = lvl?.let { (it * 100).roundToInt() },
@@ -209,6 +214,7 @@ private fun SubstanceCard(
     name: String,
     last: String,
     trend: Trend?,
+    often: Boolean,
     sessions: Int,
     quiet: Boolean,
     tolerance: Int?,
@@ -227,9 +233,9 @@ private fun SubstanceCard(
                     T(name, Type.smStrong, if (quiet) muted else m.onSurface, maxLines = 1)
                     T(last, Type.caption, muted, Modifier.padding(top = 2.dp), maxLines = 1)
                     // How often lately: the average gap of the last four weeks, in coral when clearly shorter than before.
-                    // The line keeps its room where there is nothing to say, so two cards in a row stand the same height.
+                    // The line keeps its room where there is nothing to say only if the card beside it says it.
                     val recent = trend?.recent
-                    T(if (recent != null) tr("Every {0} days", dayNumber(recent)) else "", Type.caption.tabular, if (trend?.change == "shorter") shorterColor() else muted, Modifier.padding(top = 2.dp), maxLines = 1)
+                    if (often) T(if (recent != null) tr("Every {0} days", dayNumber(recent)) else "", Type.caption.tabular, if (trend?.change == "shorter") shorterColor() else muted, Modifier.padding(top = 2.dp), maxLines = 1)
                 }
                 if (tolerance != null) ToleranceRing(tolerance)
             }
@@ -242,12 +248,28 @@ private fun SubstanceCard(
     }
 }
 
-/** A dot a chart column, deeper the more sessions it held; the column being read stands out from the rest. */
+/** Where a span's dots sit: two lines of them past fifteen, one line of at least eight below. */
+private class DotGrid(n: Int, width: Float, val gap: Float) {
+    val cols = if (n > 15) ceil(n / 2.0).toInt() else max(n, 8)
+    val lines = max(1, ceil(n / cols.toDouble()).toInt())
+    val cell = max(0f, (width - gap * (cols - 1)) / cols)
+    val height = lines * cell + (lines - 1) * gap
+    fun at(j: Int) = Offset((j % cols) * (cell + gap) + cell / 2, (j / cols) * (cell + gap) + cell / 2)
+}
+
+private fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t
+
+/**
+ * A dot a chart column, deeper the more sessions it held; the column being read stands out from the rest.
+ *
+ * A new span moves the dots rather than redraws them, as the columns above do: matched from the right,
+ * the latest with the latest, each dot glides to where its column now is, the card's height easing with
+ * them; dots with no place left shrink where they stood, and new ones grow in where they belong.
+ */
 @Composable
 private fun Dots(counts: List<Int>, peak: Int, color: Color, read: Int?, modifier: Modifier = Modifier) {
-    val cols = if (counts.size > 15) ceil(counts.size / 2.0).toInt() else max(counts.size, 8)
-    val lines = max(1, ceil(counts.size / cols.toDouble()).toInt())
     val none = c.chartGrid
+    val gapDp = 3.dp
     // From the column read before to the one read now, every dot easing at once.
     val turn = remember { Animatable(1f) }
     val reads = remember { arrayOf(read, read) }
@@ -258,25 +280,52 @@ private fun Dots(counts: List<Int>, peak: Int, color: Color, read: Int?, modifie
         turn.snapTo(0f)
         turn.animateTo(1f, tween(300))
     }
+    // From one span's dots to the next, and how peaks compare, so a dot's depth eases too.
+    var from by remember { mutableStateOf(counts to peak) }
+    var to by remember { mutableStateOf(counts to peak) }
+    val morph = remember { Animatable(1f) }
+    val spec = Motion.settle<Float>()
+    LaunchedEffect(counts, peak) {
+        if (to.first == counts && to.second == peak) return@LaunchedEffect
+        from = to
+        to = counts to peak
+        morph.snapTo(0f)
+        morph.animateTo(1f, spec)
+    }
     Canvas(
         modifier.fillMaxWidth().clearAndSetSemantics {}.layout { measurable, constraints ->
             val w = constraints.maxWidth
-            val gap = 3.dp.toPx()
-            val cell = (w - gap * (cols - 1)) / cols
-            val h = (lines * cell + (lines - 1) * gap).roundToInt().coerceAtLeast(0)
+            val gap = gapDp.toPx()
+            val t = morph.value.coerceIn(0f, 1f)
+            val h = mix(DotGrid(from.first.size, w.toFloat(), gap).height, DotGrid(to.first.size, w.toFloat(), gap).height, t).roundToInt().coerceAtLeast(0)
             val p = measurable.measure(Constraints.fixed(w, h))
             layout(w, h) { p.place(0, 0) }
         },
     ) {
-        val gap = 3.dp.toPx()
-        val cell = (size.width - gap * (cols - 1)) / cols
-        val t = turn.value
+        val gap = gapDp.toPx()
+        val t = morph.value.coerceIn(0f, 1f)
+        val (was, wasPeak) = from
+        val (now, nowPeak) = to
+        val a = DotGrid(was.size, size.width, gap)
+        val b = DotGrid(now.size, size.width, gap)
+        val shift = was.size - now.size
+        val r = turn.value
         fun dim(sel: Int?, j: Int) = if (sel == null || sel == j) 1f else 0.32f
-        counts.forEachIndexed { j, n ->
-            val at = Offset((j % cols) * (cell + gap) + cell / 2, (j / cols) * (cell + gap) + cell / 2)
-            val a = dim(reads[0], j) + (dim(reads[1], j) - dim(reads[0], j)) * t
-            val fill = if (n > 0) color.copy(alpha = color.alpha * (0.45f + 0.55f * n / peak)) else none
-            drawCircle(fill.copy(alpha = fill.alpha * a), cell / 2, at)
+        fun fill(n: Int, of: Int) = if (n > 0) color.copy(alpha = color.alpha * (0.45f + 0.55f * n / max(1, of))) else none
+        // Those with no column left, the oldest, shrinking where they stood.
+        for (i in 0 until shift) drawCircle(fill(was[i], wasPeak), a.cell / 2 * (1 - t), a.at(i))
+        now.forEachIndexed { j, n ->
+            val i = j + shift
+            val alpha = dim(reads[0], j) + (dim(reads[1], j) - dim(reads[0], j)) * r
+            val goal = fill(n, nowPeak)
+            if (i in was.indices) {
+                val p0 = a.at(i)
+                val p1 = b.at(j)
+                val f = lerp(fill(was[i], wasPeak), goal, t)
+                drawCircle(f.copy(alpha = f.alpha * alpha), mix(a.cell, b.cell, t) / 2, Offset(mix(p0.x, p1.x, t), mix(p0.y, p1.y, t)))
+            } else {
+                drawCircle(goal.copy(alpha = goal.alpha * alpha), b.cell / 2 * t, b.at(j))
+            }
         }
     }
 }
@@ -319,6 +368,6 @@ private fun OverviewWeight(days: Int, onWeight: () -> Unit) {
             Glyph("chevron-right", 20.dp, m.onSurfaceVariant, Modifier.padding(bottom = 6.dp))
         }
         // One weighing is a number, not yet a curve.
-        if (weights.size > 1) WeightChart(weights, unit, Modifier.padding(top = 12.dp), given = days)
+        if (weights.size > 1) WeightChart(weights, unit, Modifier.padding(top = 12.dp).bleed(), given = days)
     }
 }

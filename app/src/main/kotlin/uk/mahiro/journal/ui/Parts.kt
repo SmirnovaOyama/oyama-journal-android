@@ -100,6 +100,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import uk.mahiro.journal.core.Entry
@@ -368,6 +369,17 @@ fun Block(modifier: Modifier = Modifier, index: Int = 0, count: Int = 1, padding
     Surface(modifier.fillMaxWidth().padding(bottom = gap), shape = segmentShape(index, count), color = m.surface) {
         Column(Modifier.padding(padding), content = content)
     }
+}
+
+/** How far a chart reaches past a block's padding, toward its edges: the words keep their inset, the drawing has the width. */
+val Bleed = 10.dp
+
+/** Wider than the room given, by [by] on each side, and laid where it would have been: for a chart in a [Block]. */
+fun Modifier.bleed(by: Dp = Bleed): Modifier = layout { measurable, constraints ->
+    val extra = (by * 2).roundToPx()
+    val wide = if (constraints.hasBoundedWidth) constraints.copy(minWidth = constraints.maxWidth + extra, maxWidth = constraints.maxWidth + extra) else constraints
+    val p = measurable.measure(wide)
+    layout(p.width - extra, p.height) { p.place(-by.roundToPx(), 0) }
 }
 
 /** A usual dose of one amount (150 mg) reads as that amount. */

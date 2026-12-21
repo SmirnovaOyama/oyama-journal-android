@@ -93,6 +93,7 @@ import uk.mahiro.journal.core.trSense
 import uk.mahiro.journal.core.tr
 import uk.mahiro.journal.gen.Tok
 import uk.mahiro.journal.ui.Block
+import uk.mahiro.journal.ui.bleed
 import uk.mahiro.journal.ui.Btn
 import uk.mahiro.journal.ui.BtnKind
 import uk.mahiro.journal.ui.Chip
@@ -340,7 +341,7 @@ fun JournalScreen() {
                     // "just now in" isn't a length of time: a session a moment old only says when it began.
                     val began = if (now - live.start < 60_000) tr("Taken at {0}", clockOf(live.start)) else tr("Started {0}, {1} in", clockOf(live.start), since(live.start, now))
                     T(began, Type.sm.tabular, m.onSurfaceVariant, Modifier.padding(top = 2.dp))
-                    SessionChart(doses, now, Modifier.padding(top = 12.dp))
+                    SessionChart(doses, now, Modifier.padding(top = 12.dp).bleed(), marks = feelsOf(live))
                     WhereEach(doses, now, Modifier.padding(top = 12.dp))
                 }
             }

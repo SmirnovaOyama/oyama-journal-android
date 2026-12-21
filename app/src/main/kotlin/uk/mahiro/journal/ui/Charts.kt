@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -31,6 +32,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
@@ -63,6 +65,7 @@ import uk.mahiro.journal.core.num
 import uk.mahiro.journal.core.stackPieces
 import uk.mahiro.journal.core.stackStage
 import uk.mahiro.journal.core.stackTop
+import uk.mahiro.journal.core.Store
 import uk.mahiro.journal.core.stacks
 import uk.mahiro.journal.core.tr
 import uk.mahiro.journal.core.trNamed
@@ -344,6 +347,86 @@ fun CourseChart(course: Course, start: Int, relative: Boolean, wording: Wording,
     }
 }
 
+/* A session as A Borrowed Spring has it, a small year: the wind rising, the blossom opening, the cicadas
+   singing, the leaves coming down. Each stage of a curve is drawn underneath in lines of its own: the wind in
+   waves across, the blossom in lines rising, the cicadas' song standing straight up, the leaves falling. */
+/** The seasons' own colours, for their lines when the reader turns colour on: spring green, blossom pink, summer gold, autumn red. */
+private fun seasonTints(dark: Boolean): List<Color> =
+    if (dark) listOf(Color(0xFF8FD37E), Color(0xFFF2A2C0), Color(0xFFF0C75A), Color(0xFFF08A5B))
+    else listOf(Color(0xFF5EA94C), Color(0xFFE07BA3), Color(0xFFD9A21E), Color(0xFFD2602F))
+
+private fun seasonOf(stage: String): Int? = when (stage) {
+    "starting" -> 0
+    "coming up" -> 1
+    "peak" -> 2
+    "wearing off", "over" -> 3
+    else -> null
+}
+
+/** Where along a curve each season runs, from [x0] to [x1], read every [step]: (from, to, season). */
+private fun seasonsAlong(ds: List<ChartDose>, x0: Float, x1: Float, step: Float, timeAt: (Float) -> Double): List<Triple<Float, Float, Int>> {
+    val out = ArrayList<Triple<Float, Float, Int>>()
+    var from = x0
+    var was: Int? = null
+    var px = x0
+    while (true) {
+        val season = seasonOf(stackStage(ds, timeAt(px)))
+        if (season != was) {
+            if (was != null) out += Triple(from, px, was)
+            from = px
+            was = season
+        }
+        if (px >= x1) break
+        px = min(px + step, x1)
+    }
+    if (was != null && from < x1) out += Triple(from, x1, was)
+    return out
+}
+
+/** One season's lines across a strip, [a] to [b], [top] to [base]: on one grid for every curve, so they line up. */
+private fun DrawScope.seasonLines(season: Int, a: Float, b: Float, top: Float, base: Float, colour: Color, s: Float, blend: androidx.compose.ui.graphics.BlendMode = androidx.compose.ui.graphics.BlendMode.SrcOver) {
+    val gap = 6 * s
+    val width = 1.1f * s
+    val tall = base - top
+    when (season) {
+        // Wind: gentle waves across.
+        0 -> {
+            var y = top + gap / 2
+            while (y < base) {
+                val wave = Path()
+                var x = a
+                while (x <= b + 2 * s) {
+                    val wy = y + 1.4f * s * kotlin.math.sin(x / (18 * s) * 2 * kotlin.math.PI.toFloat())
+                    if (x == a) wave.moveTo(x, wy) else wave.lineTo(x, wy)
+                    x += 2 * s
+                }
+                drawPath(wave, colour, style = Stroke(width, cap = StrokeCap.Round), blendMode = blend)
+                y += gap * 1.2f
+            }
+        }
+        // Blossom: lines rising to the right.
+        1, 3 -> {
+            val step = gap * 1.414f
+            var c = floor((a - tall) / step) * step
+            while (c <= b) {
+                if (season == 1) drawLine(colour, Offset(c, base), Offset(c + tall, top), width, blendMode = blend)
+                else drawLine(colour, Offset(c, top), Offset(c + tall, base), width, blendMode = blend)
+                c += step
+            }
+        }
+        // Cicadas: the song standing straight up.
+        else -> {
+            // As far apart across as the slanting lines are, so no season reads heavier than another.
+            val step = gap * 1.414f
+            var x = ceil(a / step) * step
+            while (x <= b) {
+                drawLine(colour, Offset(x, top), Offset(x, base), width, blendMode = blend)
+                x += step
+            }
+        }
+    }
+}
+
 fun stageWord(ds: List<ChartDose>, at: Double): String {
     val stage = stackStage(ds, at)
     if (stage == "none") return if (at < ds[0].time) tr("not taken yet") else tr("taken at {0}", clockOf(ds[0].time))
@@ -392,6 +475,8 @@ fun SessionChart(doses: List<ChartDose>, now: Long?, modifier: Modifier = Modifi
     val edge = m.outlineVariant
     val small = Type.caption
     val nowWord = tr("now")
+    val shade = Store.shade
+    val tints = if (Store.shadeColourful) seasonTints(LocalDark.current) else null
     val heightDp = if (tall) 280 else 196
     val said = tr("The session over time; press and slide along it to read any moment")
     // Without touch (the intro’s example) a finger on it is left to the page under it.
@@ -422,6 +507,8 @@ fun SessionChart(doses: List<ChartDose>, now: Long?, modifier: Modifier = Modifi
             textAt(l, lx.coerceIn(0f, w - l.size.width), h - 10 * s - l.size.height * 0.8f)
         }
 
+        // While it is going on, the curves are cut at now, as the widget has them: inked as far as now, pencilled from there on.
+        val cut = if (now != null && now > night.start && now < night.end) x(now.toDouble()) else null
         // Each substance's curve draws on from the left, one a moment after another.
         groups.forEachIndexed { k, ds ->
             val pieces = curves[k]
@@ -437,9 +524,33 @@ fun SessionChart(doses: List<ChartDose>, now: Long?, modifier: Modifier = Modifi
                 lineTo(x0, y(0.0))
                 close()
             }
+            val dim = if (reading != null) 0.7f else 1f
+            val stroke = Stroke(2 * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            val seasons = if (shade == "seasons") seasonsAlong(ds, x0, x1, 2 * s) { px -> night.start + px / w * span } else emptyList()
+            // Under the curve, as the reader chose in settings: its four seasons in lines, a plain wash, or nothing.
+            fun under(strength: Float) = when (shade) {
+                "none" -> Unit
+                "plain" -> drawPath(filled, colour.copy(alpha = 0.10f * dim * strength))
+                else -> {
+                    drawPath(filled, colour.copy(alpha = 0.035f * dim * strength))
+                    clipPath(filled) {
+                        for ((a, b, season) in seasons) clipRect(left = a, right = b) {
+                            // In the season's own colour, a little stronger so the lighter hues still read; else the curve's.
+                            val ink = tints?.get(season)?.let { it.copy(alpha = 0.5f * dim * strength) } ?: colour.copy(alpha = 0.34f * dim * strength)
+                            seasonLines(season, a, b, top, base, ink, s)
+                        }
+                    }
+                }
+            }
             clipRect(left = 0f, top = 0f, right = x0 + (x1 - x0) * p + 2 * s, bottom = h) {
-                drawPath(filled, colour.copy(alpha = if (reading != null) 0.07f else 0.10f))
-                drawPath(path, colour, style = Stroke(2 * s, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                clipRect(right = cut ?: w) {
+                    under(1f)
+                    drawPath(path, colour, style = stroke)
+                }
+                if (cut != null) clipRect(left = cut) {
+                    under(0.45f)
+                    drawPath(path, colour.copy(alpha = 0.42f), style = stroke)
+                }
             }
         }
         // Where each dose was taken: a ring on the baseline, and nothing else drawn along it. One taken over a
@@ -466,6 +577,12 @@ fun SessionChart(doses: List<ChartDose>, now: Long?, modifier: Modifier = Modifi
             val shown = ((elapsed - landing) / 220f).coerceIn(0f, 1f)
             val nx = x(now.toDouble())
             drawLine(ink.copy(alpha = 0.7f * shown), Offset(nx, top), Offset(nx, base), 1 * s, pathEffect = PathEffect.dashPathEffect(floatArrayOf(1 * s, 3 * s)))
+            // Where each substance is now, on its own curve: read without a finger on it.
+            groups.forEachIndexed { k, ds ->
+                val cy = curves[k].takeIf { it.isNotEmpty() }?.let { yOnPieces(it, nx) } ?: return@forEachIndexed
+                drawCircle(ground.copy(alpha = shown), 6.5f * s * shown, Offset(nx, cy))
+                drawCircle(Tok.curves[ds[0].colorIndex % Tok.curves.size].copy(alpha = shown), 4.5f * s * shown, Offset(nx, cy))
+            }
             val l = measurer.measure(nowWord, small.copy(color = muted))
             textAt(l, (if (nx > w - 30 * s) nx - l.size.width else nx - l.size.width / 2f).coerceIn(0f, w - l.size.width), top - 2 * s - l.size.height, shown)
         }
@@ -571,17 +688,38 @@ fun nightOverlayBitmaps(rows: List<NightRow>, start: Long, end: Long, now: Long,
                 close()
             }
         }
+        // Under the curves as the app has them, chosen in its settings: the four seasons in lines, a wash, or nothing.
+        val shade = Store.shade
+        // One picture serves the widget light and dark, so the seasons' deeper colours, which read on both.
+        val tints = if (Store.shadeColourful) seasonTints(false) else null
+        val seasons = drawn.map { (row, pieces, _) ->
+            if (shade == "seasons") seasonsAlong(row.doses, firstX(pieces), lastX(pieces), 2 * s) { px -> start + ((px - inset) / (w - 2 * inset)) * span } else emptyList()
+        }
+        fun lines(k: Int, ink: (Int) -> Color, blend: BlendMode = BlendMode.SrcOver) = clipPath(shapes[k].second) {
+            for ((a, b, season) in seasons[k]) clipRect(left = a, right = b) { seasonLines(season, a, b, top, base, ink(season), s, blend) }
+        }
         // Pencilled: all of each, pale.
         drawn.forEachIndexed { k, (_, _, colour) ->
-            drawPath(shapes[k].second, colour.copy(alpha = 0.14f))
+            when (shade) {
+                "none" -> Unit
+                "plain" -> drawPath(shapes[k].second, colour.copy(alpha = 0.14f))
+                else -> {
+                    drawPath(shapes[k].second, colour.copy(alpha = 0.07f))
+                    lines(k, { season -> tints?.get(season)?.copy(alpha = 0.42f) ?: colour.copy(alpha = 0.34f) })
+                }
+            }
             drawPath(shapes[k].first, colour.copy(alpha = 0.55f), style = line)
         }
         // Inked: what's already behind, each cut clear of the one under it.
         if (now > start) clipRect(right = if (now >= end) w.toFloat() else nx) {
             drawn.forEachIndexed { k, (_, _, colour) ->
-                drawPath(shapes[k].second, Color.Black, blendMode = clear)
+                if (shade != "none") drawPath(shapes[k].second, Color.Black, blendMode = clear)
                 if (k > 0) drawPath(shapes[k].first, Color.Black, style = Stroke(5 * s, cap = StrokeCap.Round, join = StrokeJoin.Round), blendMode = clear)
-                drawPath(shapes[k].second, colour)
+                if (shade != "none") drawPath(shapes[k].second, colour)
+                // The seasons cut out of the ink, or drawn over it in their own colours.
+                if (shade == "seasons") {
+                    if (tints != null) lines(k, { season -> tints[season] }) else lines(k, { Color.Black }, clear)
+                }
                 drawPath(shapes[k].first, colour, style = line)
             }
         }
