@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.key
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.animation.core.tween
@@ -301,6 +302,9 @@ fun LevelChart(
     }
 }
 
+/** The widest a bar is drawn, whatever room its column has. */
+private val BAR_MAX = 12.dp
+
 /** A column of a stacked bar chart: a day, a month or a year. */
 data class Bucket(val label: String, val span: String, val parts: List<Triple<String, Double, Color>>, val total: Int, val counts: List<Triple<String, Int, Color>>)
 
@@ -323,6 +327,7 @@ fun StackedBars(
     empty: String = tr("Nothing logged"),
     /** Given, the column read is told to the page, which says it in its own words: no line is written above the chart. */
     onRead: ((Int?) -> Unit)? = null,
+    height: Dp = 112.dp,
 ) {
     var sel by remember(buckets.size) { mutableStateOf<Int?>(null) }
     if (onRead != null) LaunchedEffect(sel, buckets.size) { onRead(sel) }
@@ -359,7 +364,7 @@ fun StackedBars(
         val lead = cols.count { !it.live }
         val size = buckets.size
         Row(
-            Modifier.fillMaxWidth().height(112.dp).pointerInput(size) {
+            Modifier.fillMaxWidth().height(height).pointerInput(size) {
                 fun at(px: Float) = (px / this.size.width * size).toInt().coerceIn(0, size - 1)
                 awaitEachGesture {
                     val down = awaitFirstDown()
@@ -388,9 +393,10 @@ fun StackedBars(
                     val hgt by animateFloatAsState(goal, Motion.settle(), label = "bar")
                     val dim by animateFloatAsState(if (sel == null || sel == k) 1f else 0.32f, Motion.effects(), label = "dim")
                     Box(Modifier.weight(max(grow.value, 0.0001f)).fillMaxSize().padding(horizontal = 1.5.dp), contentAlignment = Alignment.BottomCenter) {
-                        if (b.total == 0) Box(Modifier.fillMaxWidth().height(2.dp).background(c.chartGrid))
+                        // However few the columns, a bar stays slim: the room it doesn't take is left between them.
+                        if (b.total == 0) Box(Modifier.widthIn(max = BAR_MAX).fillMaxWidth().height(2.dp).background(c.chartGrid, RoundedCornerShape(1.dp)))
                         else Column(
-                            Modifier.fillMaxWidth().fillMaxSize(hgt.coerceAtLeast(0.001f)).clip(RoundedCornerShape(3.dp)),
+                            Modifier.widthIn(max = BAR_MAX).fillMaxWidth().fillMaxSize(hgt.coerceAtLeast(0.001f)).clip(RoundedCornerShape(3.dp)),
                             verticalArrangement = Arrangement.spacedBy(1.dp),
                         ) {
                             val total = b.parts.sumOf { it.second }

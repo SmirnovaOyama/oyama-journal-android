@@ -443,6 +443,12 @@ object Store {
     /** How a session's doses are timed: "clock", "ago", "start" (since the first) or "apart" (since the one before). */
     var timeShow by mutableStateOf("clock")
         private set
+    /** What is under a session's curves: "seasons" (the four of A Borrowed Spring, each in lines of its own), "plain" or "none". */
+    var shade by mutableStateOf("seasons")
+        private set
+    /** Whether the four seasons' lines are each in the season's own colour, rather than the curve's. */
+    var shadeColourful by mutableStateOf(false)
+        private set
     /** How the journal's log is shown: "list", "calendar" or "map" (the site's lib/journal-look.ts). */
     var look by mutableStateOf("list")
         private set
@@ -459,6 +465,8 @@ object Store {
         theme = prefs.getString("theme", "system") ?: "system"
         timeShow = prefs.getString("timeShow", "clock") ?: "clock"
         look = prefs.getString("look", "list") ?: "list"
+        shade = prefs.getString("shade", "seasons") ?: "seasons"
+        shadeColourful = prefs.getBoolean("shadeColourful", false)
         cnDoses = prefs.getBoolean("cnDoses", false)
         langTag = prefs.getString("lang", null)
         // Kept exactly, as text; before that as a float, read as its shortest decimal (61.2, not 61.200000762…).
@@ -507,6 +515,16 @@ object Store {
     fun markOnboarded(v: Boolean) {
         onboarded = v
         prefs.edit().putBoolean("onboarded", v).apply()
+    }
+
+    fun chooseShadeColourful(on: Boolean) {
+        shadeColourful = on
+        prefs.edit().putBoolean("shadeColourful", on).apply()
+    }
+
+    fun chooseShade(v: String) {
+        shade = v
+        prefs.edit().putString("shade", v).apply()
     }
 
     fun chooseTheme(v: String) {

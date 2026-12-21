@@ -49,6 +49,7 @@ import uk.mahiro.journal.ui.Screen
 import uk.mahiro.journal.ui.Tab
 import uk.mahiro.journal.ui.m
 import uk.mahiro.journal.ui.screens.DisclaimerScreen
+import uk.mahiro.journal.ui.screens.ShadeScreen
 import uk.mahiro.journal.ui.screens.AlertsScreen
 import uk.mahiro.journal.ui.screens.OwnUnitScreen
 import uk.mahiro.journal.ui.screens.OwnSubstanceScreen
@@ -196,6 +197,7 @@ fun App() {
                                         "lock-after" -> LockAfterScreen()
                                         "language" -> LanguageScreen()
                                         "appearance" -> AppearanceScreen()
+                                        "shade" -> ShadeScreen()
                                         "essay" -> EssayScreen()
                                         "alerts" -> AlertsScreen()
                                         "units" -> OwnUnitsScreen()
