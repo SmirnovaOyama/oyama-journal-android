@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -383,7 +384,7 @@ private fun seasonsAlong(ds: List<ChartDose>, x0: Float, x1: Float, step: Float,
 }
 
 /** One season's lines across a strip, [a] to [b], [top] to [base]: on one grid for every curve, so they line up. */
-private fun DrawScope.seasonLines(season: Int, a: Float, b: Float, top: Float, base: Float, colour: Color, s: Float) {
+private fun DrawScope.seasonLines(season: Int, a: Float, b: Float, top: Float, base: Float, colour: Color, s: Float, blend: androidx.compose.ui.graphics.BlendMode = androidx.compose.ui.graphics.BlendMode.SrcOver) {
     val gap = 6 * s
     val width = 1.1f * s
     val tall = base - top
@@ -399,7 +400,7 @@ private fun DrawScope.seasonLines(season: Int, a: Float, b: Float, top: Float, b
                     if (x == a) wave.moveTo(x, wy) else wave.lineTo(x, wy)
                     x += 2 * s
                 }
-                drawPath(wave, colour, style = Stroke(width, cap = StrokeCap.Round))
+                drawPath(wave, colour, style = Stroke(width, cap = StrokeCap.Round), blendMode = blend)
                 y += gap * 1.2f
             }
         }
@@ -408,8 +409,8 @@ private fun DrawScope.seasonLines(season: Int, a: Float, b: Float, top: Float, b
             val step = gap * 1.414f
             var c = floor((a - tall) / step) * step
             while (c <= b) {
-                if (season == 1) drawLine(colour, Offset(c, base), Offset(c + tall, top), width)
-                else drawLine(colour, Offset(c, top), Offset(c + tall, base), width)
+                if (season == 1) drawLine(colour, Offset(c, base), Offset(c + tall, top), width, blendMode = blend)
+                else drawLine(colour, Offset(c, top), Offset(c + tall, base), width, blendMode = blend)
                 c += step
             }
         }
@@ -419,7 +420,7 @@ private fun DrawScope.seasonLines(season: Int, a: Float, b: Float, top: Float, b
             val step = gap * 1.414f
             var x = ceil(a / step) * step
             while (x <= b) {
-                drawLine(colour, Offset(x, top), Offset(x, base), width)
+                drawLine(colour, Offset(x, top), Offset(x, base), width, blendMode = blend)
                 x += step
             }
         }
@@ -687,17 +688,38 @@ fun nightOverlayBitmaps(rows: List<NightRow>, start: Long, end: Long, now: Long,
                 close()
             }
         }
+        // Under the curves as the app has them, chosen in its settings: the four seasons in lines, a wash, or nothing.
+        val shade = Store.shade
+        // One picture serves the widget light and dark, so the seasons' deeper colours, which read on both.
+        val tints = if (Store.shadeColourful) seasonTints(false) else null
+        val seasons = drawn.map { (row, pieces, _) ->
+            if (shade == "seasons") seasonsAlong(row.doses, firstX(pieces), lastX(pieces), 2 * s) { px -> start + ((px - inset) / (w - 2 * inset)) * span } else emptyList()
+        }
+        fun lines(k: Int, ink: (Int) -> Color, blend: BlendMode = BlendMode.SrcOver) = clipPath(shapes[k].second) {
+            for ((a, b, season) in seasons[k]) clipRect(left = a, right = b) { seasonLines(season, a, b, top, base, ink(season), s, blend) }
+        }
         // Pencilled: all of each, pale.
         drawn.forEachIndexed { k, (_, _, colour) ->
-            drawPath(shapes[k].second, colour.copy(alpha = 0.14f))
+            when (shade) {
+                "none" -> Unit
+                "plain" -> drawPath(shapes[k].second, colour.copy(alpha = 0.14f))
+                else -> {
+                    drawPath(shapes[k].second, colour.copy(alpha = 0.07f))
+                    lines(k, { season -> tints?.get(season)?.copy(alpha = 0.42f) ?: colour.copy(alpha = 0.34f) })
+                }
+            }
             drawPath(shapes[k].first, colour.copy(alpha = 0.55f), style = line)
         }
         // Inked: what's already behind, each cut clear of the one under it.
         if (now > start) clipRect(right = if (now >= end) w.toFloat() else nx) {
             drawn.forEachIndexed { k, (_, _, colour) ->
-                drawPath(shapes[k].second, Color.Black, blendMode = clear)
+                if (shade != "none") drawPath(shapes[k].second, Color.Black, blendMode = clear)
                 if (k > 0) drawPath(shapes[k].first, Color.Black, style = Stroke(5 * s, cap = StrokeCap.Round, join = StrokeJoin.Round), blendMode = clear)
-                drawPath(shapes[k].second, colour)
+                if (shade != "none") drawPath(shapes[k].second, colour)
+                // The seasons cut out of the ink, or drawn over it in their own colours.
+                if (shade == "seasons") {
+                    if (tints != null) lines(k, { season -> tints[season] }) else lines(k, { Color.Black }, clear)
+                }
                 drawPath(shapes[k].first, colour, style = line)
             }
         }
