@@ -87,10 +87,13 @@ object Words {
     internal fun loose(s: String) =
         s.replace(NOTE, "").replace(HYPHENS, " ").replace(SPACES, " ").trim().replace(STOP, "").lowercase(Locale.ROOT)
 
-    fun word(text: String, sense: String? = null): String {
+    fun word(text: String, sense: String? = null): String = translated(text, sense) ?: text
+
+    /** A line's Chinese, or null where there is none and it stays in English. */
+    internal fun translated(text: String, sense: String? = null): String? {
         val d = dict
-        if (lang == Lang.En || d == null) return text
-        return (sense?.let { d["$text|$it"] } ?: d[text]) ?: text
+        if (lang == Lang.En || d == null) return null
+        return sense?.let { d["$text|$it"] } ?: d[text]
     }
 
     /** A catalogue line in the reader's language, or as it is. */
@@ -266,10 +269,18 @@ private val EXTRA: Map<String, Pair<String, String>> = mapOf(
     "Log what you take and when. You’ll be warned if you redose too soon or take things that don’t mix." to
         ("記錄您用了什麼、什麼時候用。追加太快或混用有風險時會提醒您。" to "记录您用了什么、什么时候用。追加太快或混用有风险时会提醒您。"),
     "Log what you take. You’ll be warned before redosing or a risky mix." to ("記錄您用了什麼。追加或危險混用前會提醒您。" to "记录您用了什么。追加或危险混用前会提醒您。"),
-    "Your journal is your own record. It stays on this device, and what you log is your own responsibility." to
-        ("日誌是您自己的紀錄，只保存在這台裝置上；記錄的內容由您自行負責。" to "日志是您自己的记录，只保存在这台设备上；记录的内容由您自行负责。"),
+    // The intro's disclaimer, said of an app rather than a site.
+    "This app is harm-reduction and educational information only, not medical advice and not legal advice" to
+        ("本應用程式僅提供減害與教育資訊，不構成醫療建議，也不構成法律意見" to "本应用仅提供减害与教育信息，不构成医疗建议，也不构成法律意见"),
+    "Nothing in this app encourages, promotes or helps anyone to get or use an illegal drug, and it is not a reason to take anything" to
+        ("本應用程式的內容不鼓勵、不宣揚也不協助任何人取得或使用非法藥物，也不是使用任何物質的理由" to "本应用的内容不鼓励、不宣扬也不协助任何人获取或使用非法药物，也不是使用任何物质的理由"),
+    "Many of the substances in this app are controlled by law, including in mainland China, Hong Kong and Taiwan, and you are responsible for following the law where you are" to
+        ("本應用程式提及的許多物質受法律管制，包括在中國大陸、香港及台灣地區，遵守所在地的法律是您自己的責任" to "本应用提及的许多物质受法律管制，包括在中国大陆、香港及台湾地区，遵守所在地的法律是您自己的责任"),
+    "Your journal is your own record: it stays on this device, and what you log is your own responsibility" to
+        ("日誌是您自己的紀錄，只保存在這台裝置上；記錄的內容由您自行負責" to "日志是您自己的记录，只保存在这台设备上；记录的内容由您自行负责"),
     "This file isn’t a journal exported from Oyama Journal." to ("此檔案不是從 Oyama Journal 匯出的日誌。" to "此文件不是从 Oyama Journal 导出的日志。"),
     "kg" to ("公斤" to "公斤"),
+    "lb" to ("磅" to "磅"),
     // Moving here from the website, now that there is no account in the app.
     "Migrate from Oyama Journal Web" to ("從 Oyama Journal 網頁版遷移" to "从 Oyama Journal 网页版迁移"),
     "On https://journal.mahiro.uk in the browser that holds your journal, Settings has “Export the journal”." to
