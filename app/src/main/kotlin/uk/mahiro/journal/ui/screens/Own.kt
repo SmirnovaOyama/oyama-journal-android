@@ -100,6 +100,7 @@ private fun SaveFab(enabled: Boolean, onClick: () -> Unit) {
         text = { T(tr("Save"), Type.label) },
         icon = { Glyph("check", 24.dp, stroke = 2.4f) },
         onClick = { if (enabled) onClick() },
+        modifier = Modifier.semantics { contentDescription = tr("Save") },
         containerColor = m.primary,
         contentColor = m.onPrimary,
         elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation(),
@@ -266,6 +267,7 @@ fun OwnUnitsScreen() {
                 text = { T(tr("New unit"), Type.label) },
                 icon = { Glyph("plus", 24.dp, stroke = 2f) },
                 onClick = { nav.push(Screen.OwnUnit()) },
+                modifier = Modifier.semantics { contentDescription = tr("New unit") },
                 elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation(),
             )
         },
@@ -355,6 +357,7 @@ fun OwnSubstancesScreen() {
                 text = { T(tr("New substance"), Type.label) },
                 icon = { Glyph("plus", 24.dp, stroke = 2f) },
                 onClick = { nav.push(Screen.OwnSubstance(null)) },
+                modifier = Modifier.semantics { contentDescription = tr("New substance") },
                 elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation(),
             )
         },

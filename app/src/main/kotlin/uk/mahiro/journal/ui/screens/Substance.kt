@@ -57,6 +57,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -294,6 +296,7 @@ fun SubstanceScreen(id: String) {
                     val asMg = if (dose != null && picked != null && isPerKg(dose.unit) && weight != null) convertAmount(picked!!, dose.unit, "mg", weight) else null
                     nav.push(Screen.Log(substance = id, route = roa.ifEmpty { null }, dose = asMg?.let { Math.round(it).toDouble() } ?: picked, unit = if (asMg != null) "mg" else dose?.unit))
                 },
+                modifier = Modifier.semantics { contentDescription = tr("Log") },
                 expanded = atTop,
                 elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation(),
             )

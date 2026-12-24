@@ -230,6 +230,8 @@ fun JournalScreen() {
         text = { T(text, Type.label) },
         icon = { Glyph("plus", 24.dp, stroke = 2f) },
         onClick = onClick,
+        // Material keeps the words from a screen reader and goes by the icon, which has no name of its own.
+        modifier = Modifier.semantics { contentDescription = text },
         expanded = atTop,
         elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation(),
     )
