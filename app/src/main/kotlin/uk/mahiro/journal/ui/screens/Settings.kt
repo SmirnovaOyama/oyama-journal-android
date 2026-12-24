@@ -326,7 +326,7 @@ fun DisclaimerScreen() {
     Page(title = tr("Disclaimer"), back = true) {
         item(key = "what") {
             Block {
-                T(tr("This site collects public harm-reduction information about psychoactive substances: doses, durations and risky combinations. It’s information, not medical advice, and not a reason to take anything."), Type.body)
+                T(tr("This app collects public harm-reduction information about psychoactive substances: doses, durations and risky combinations. It’s information, not medical advice, and not a reason to take anything."), Type.body)
                 T(
                     tr("Doses and timings are typical ranges from PsychonautWiki and TripSit. Your body, your tolerance, the medicines you take and what is really in a pill or powder can all change them. Start low, test what you have, and don’t use alone."),
                     Type.body,
@@ -339,11 +339,11 @@ fun DisclaimerScreen() {
                 SectionTitle(tr("Mainland China, Hong Kong and Taiwan"))
                 Block {
                     T(
-                        tr("Most of the substances on this site are controlled by law in mainland China, Hong Kong and Taiwan, including many that are legal or sold openly elsewhere. Under the Narcotics Control Law of the People’s Republic of China, Hong Kong’s Dangerous Drugs Ordinance (Cap. 134) and Taiwan’s Narcotics Hazard Prevention Act, making, selling, carrying or using them can lead to detention, compulsory drug treatment, prison or heavier penalties."),
+                        tr("Most of the substances in this app are controlled by law in mainland China, Hong Kong and Taiwan, including many that are legal or sold openly elsewhere. Under the Narcotics Control Law of the People’s Republic of China, Hong Kong’s Dangerous Drugs Ordinance (Cap. 134) and Taiwan’s Narcotics Hazard Prevention Act, making, selling, carrying or using them can lead to detention, compulsory drug treatment, prison or heavier penalties."),
                         Type.body,
                     )
                     T(
-                        tr("This site is for harm reduction only. Nothing on it encourages, teaches or helps anyone to get or use a controlled substance, and it is not legal advice. Follow the law where you are."),
+                        tr("This app is for harm reduction only. Nothing in it encourages, teaches or helps anyone to get or use a controlled substance, and it is not legal advice. Follow the law where you are."),
                         Type.body,
                         modifier = Modifier.padding(top = 12.dp),
                     )
