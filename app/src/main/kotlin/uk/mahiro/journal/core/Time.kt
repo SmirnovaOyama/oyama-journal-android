@@ -43,12 +43,14 @@ class Course(
     val peak: Span? = null,
     val offset: Span? = null,
     val afterEffects: Span? = null,
+    /** How long it holds its session, and the session's chart, open. A level worked out from the half-life can run for days: 12 hours of it at most. */
+    val holds: Double = if (fromHalfLife) min(over, 720.0) else over,
 )
 
 /** The same course, begun so many minutes later: what a full stomach does to something swallowed. */
 fun Course.later(by: Double): Course = if (by <= 0) this else Course(
     firstEffects + by, peakStart + by, peakEnd + by, over + by, afterEnd?.let { it + by }, total, guessed, fromHalfLife,
-    onset, comeup, peak, offset, afterEffects,
+    onset, comeup, peak, offset, afterEffects, holds + by,
 )
 
 fun courseOf(row: DurationRow?): Course? {
@@ -253,7 +255,7 @@ class Night(val first: Long, val start: Long, val end: Long)
 
 fun nightSpan(doses: List<ChartDose>, now: Long?): Night {
     val first = doses.minOf { it.time }
-    val ends = doses.map { it.last + ((it.course?.over ?: 60.0) * MINUTE).toLong() }
+    val ends = doses.map { it.last + ((it.course?.holds ?: 60.0) * MINUTE).toLong() }
     var start = first - 15 * MINUTE
     var end = max(ends.max(), first + 2 * 3_600_000L)
     end += ((end - start) * 0.06).toLong()

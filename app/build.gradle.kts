@@ -33,7 +33,7 @@ val syncWeb = tasks.register<Exec>("syncWeb") {
     inputs.file(repo.resolve("public/app-icon-512-maskable.png"))
     inputs.files(repo.resolve("public/essay-rain.jpg"), repo.resolve("public/essay-autumn.jpg"))
     inputs.files(
-        fileTree(repo.resolve("src/lib")) { include("mix.ts", "traits.ts", "journal.ts", "spring.ts", "molsvg.ts", "cnControlled.ts", "zh-*.ts") },
+        fileTree(repo.resolve("src/lib")) { include("mix.ts", "traits.ts", "mechanisms.ts", "journal.ts", "spring.ts", "molsvg.ts", "cnControlled.ts", "zh-*.ts") },
         repo.resolve("src/components/Doodle.tsx"),
         repo.resolve("src/components/icons/glyphs.ts"),
     )
@@ -104,9 +104,13 @@ android {
 
     testOptions {
         unitTests.all {
+            // The tests read the site's words and catalogue out of build/web, so a change there runs them again.
+            it.inputs.files(syncWeb).withPropertyName("web").withPathSensitivity(PathSensitivity.RELATIVE)
             it.systemProperty("web", web.get().asFile.absolutePath)
             it.systemProperty("expected", providers.gradleProperty("expected").orNull ?: "")
             it.maxHeapSize = "2g"
+            // A failure is told in full, so the workflow's log says which line or which pair it was.
+            it.testLogging.setExceptionFormat("full")
         }
     }
 }

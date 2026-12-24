@@ -481,7 +481,8 @@ fun MoreToggle(text: String, open: Boolean, modifier: Modifier = Modifier, onCli
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        T(text, Type.caption.copy(fontWeight = FontWeight.Medium), m.onSurfaceVariant)
+        // A long one wraps and leaves the chevron its room.
+        T(text, Type.caption.copy(fontWeight = FontWeight.Medium), m.onSurfaceVariant, Modifier.weight(1f, fill = false))
         Glyph("chevron-down", 14.dp, m.onSurfaceVariant, Modifier.graphicsLayer { rotationZ = turn })
     }
 }
@@ -578,7 +579,8 @@ private fun fmtW(kg: Double, u: String) = "%.1f".format(Words.locale, (toUnit(kg
 fun WeightPanel(adding: Boolean, onAdding: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val weights = Journal.data.weights
     val unit = Store.weightUnit
-    var editing by remember { mutableStateOf<WeightEntry?>(null) }
+    var changing by rememberSaveable { mutableStateOf<String?>(null) }
+    val editing = weights.firstOrNull { it.id == changing }
     val latest = weights.lastOrNull()
     Column(modifier) {
         Segmented(listOf("kg" to "kg", "lb" to "lb"), unit) { Store.chooseWeightUnit(it) }
@@ -607,7 +609,7 @@ fun WeightPanel(adding: Boolean, onAdding: (Boolean) -> Unit, modifier: Modifier
             newest.forEachIndexed { k, w ->
                 Segment(
                     k, newest.size,
-                    onClick = { editing = w },
+                    onClick = { changing = w.id },
                     supporting = w.note?.let { n -> { T(n, Type.sm, maxLines = 1) } },
                     trailing = { T("${dayMonth(w.time.toLong(), year = true)}, ${clockOf(w.time.toLong())}", Type.caption.tabular, m.onSurfaceVariant) },
                 ) { T("${fmtW(w.kg, unit)} $unit", Type.body.tabular) }
@@ -616,7 +618,7 @@ fun WeightPanel(adding: Boolean, onAdding: (Boolean) -> Unit, modifier: Modifier
     }
     if (adding || editing != null) {
         WeightSheet(unit, editing, onDone = {
-            editing = null
+            changing = null
             onAdding(false)
         })
     }
@@ -625,9 +627,9 @@ fun WeightPanel(adding: Boolean, onAdding: (Boolean) -> Unit, modifier: Modifier
 @Composable
 private fun WeightSheet(unit: String, editing: WeightEntry?, onDone: () -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var text by remember { mutableStateOf(editing?.let { fmtW(it.kg, unit).replace(',', '.') } ?: "") }
-    var time by remember { mutableLongStateOf(editing?.time?.toLong() ?: System.currentTimeMillis()) }
-    var note by remember { mutableStateOf(editing?.note ?: "") }
+    var text by rememberSaveable { mutableStateOf(editing?.let { fmtW(it.kg, unit).replace(',', '.') } ?: "") }
+    var time by rememberSaveable { mutableLongStateOf(editing?.time?.toLong() ?: System.currentTimeMillis()) }
+    var note by rememberSaveable { mutableStateOf(editing?.note ?: "") }
     val n = text.replace(',', '.').toDoubleOrNull()
     val kg = n?.let { fromUnit(it, unit) }
     val ok = kg != null && kg in 20.0..400.0

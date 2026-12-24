@@ -229,7 +229,7 @@ object LiveUpdate {
                     .setSmallIcon(smallIcon())
                     .setColor(LightPalette.accent.toArgb())
                     .setContentTitle(tr("Session"))
-                    .setContentText(unnamedLine(frame.stage, plan.end))
+                    .setContentText(unnamedLine(frame.stage, plan.end, frame.at))
                     .setWhen(plan.end)
                     .setShowWhen(true)
                     .setUsesChronometer(true)

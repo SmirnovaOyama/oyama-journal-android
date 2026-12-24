@@ -48,11 +48,12 @@ import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -67,6 +68,8 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
 import kotlin.math.roundToInt
+import kotlinx.serialization.Serializable
+import uk.mahiro.journal.core.JournalJson
 import uk.mahiro.journal.core.tr
 import uk.mahiro.journal.gen.Tok
 
@@ -77,31 +80,33 @@ import uk.mahiro.journal.gen.Tok
    a journey: one page fades through to the other. Navigation 3 holds the
    stack, which is plain state here. */
 
+/** A page, with what it was opened with. Each can be written down and read back (`Nav.Saver`). */
+@Serializable
 sealed interface Screen {
-    data object Journal : Screen
-    data object Search : Screen
-    data class Mix(val ids: List<String> = emptyList()) : Screen
-    data object Saved : Screen
-    data object Settings : Screen
-    data class Substance(val id: String) : Screen
-    data class Kind(val id: String) : Screen
-    data class Session(val id: String) : Screen
+    @Serializable data object Journal : Screen
+    @Serializable data object Search : Screen
+    @Serializable data class Mix(val ids: List<String> = emptyList()) : Screen
+    @Serializable data object Saved : Screen
+    @Serializable data object Settings : Screen
+    @Serializable data class Substance(val id: String) : Screen
+    @Serializable data class Kind(val id: String) : Screen
+    @Serializable data class Session(val id: String) : Screen
     /** One substance's history in the journal. */
-    data class History(val id: String) : Screen
+    @Serializable data class History(val id: String) : Screen
     /** A product of several ingredients: `initial` is a kept one's id, or known:<id>. */
-    data class Product(val initial: String? = null, val join: Boolean = false) : Screen
+    @Serializable data class Product(val initial: String? = null, val join: Boolean = false) : Screen
     /** A dose to log or change. `join`: opened from inside a session, to add to it. */
-    data class Log(val substance: String? = null, val edit: String? = null, val route: String? = null, val dose: Double? = null, val unit: String? = null, val join: Boolean = false) : Screen
-    data object Emergency : Screen
+    @Serializable data class Log(val substance: String? = null, val edit: String? = null, val route: String? = null, val dose: Double? = null, val unit: String? = null, val join: Boolean = false) : Screen
+    @Serializable data object Emergency : Screen
     /** A substance's structure on a page of its own: in space, or flat. */
-    data class Structure(val id: String) : Screen
-    data class SettingsPage(val which: String) : Screen
+    @Serializable data class Structure(val id: String) : Screen
+    @Serializable data class SettingsPage(val which: String) : Screen
     /** A unit of the reader's own, kept (`id`) or new, for a substance where one is already known. */
-    data class OwnUnit(val id: String? = null, val substance: String? = null, val name: String? = null, val route: String? = null) : Screen
+    @Serializable data class OwnUnit(val id: String? = null, val substance: String? = null, val name: String? = null, val route: String? = null) : Screen
     /** Something the catalogue doesn't have, described by the reader: by its name, or new. */
-    data class OwnSubstance(val name: String?) : Screen
+    @Serializable data class OwnSubstance(val name: String?) : Screen
     /** One of Safer use's topics, or with none named, the list of them. */
-    data class Guide(val which: String? = null) : Screen
+    @Serializable data class Guide(val which: String? = null) : Screen
 }
 
 enum class Tab(val screen: Screen, val label: String, val doodle: String) {
@@ -115,11 +120,13 @@ enum class Tab(val screen: Screen, val label: String, val doodle: String) {
 enum class Move { Tab, Push, Pop }
 
 /** One page on the stack. Numbered, so the same substance opened twice is two pages. */
+@Serializable
 data class Dest(val n: Int, val screen: Screen)
 
-class Nav(val start: Tab = Tab.Search) {
-    private var next = 0
-    val stack = mutableStateListOf(Dest(next++, start.screen))
+class Nav private constructor(val start: Tab, private var next: Int, pages: List<Dest>) {
+    constructor(start: Tab = Tab.Search) : this(start, 1, listOf(Dest(0, start.screen)))
+
+    val stack = pages.toMutableStateList()
     var move by mutableStateOf(Move.Tab)
         private set
 
@@ -155,6 +162,24 @@ class Nav(val start: Tab = Tab.Search) {
         move = Move.Tab
         if (stack.size > 1) stack.removeRange(1, stack.size)
         stack[0] = Dest(next++, screen)
+    }
+
+    /** What is kept of it. */
+    @Serializable
+    private class Kept(val start: Tab, val next: Int, val stack: List<Dest>)
+
+    companion object {
+        /** Where the reader is, kept while the activity is made again: the phone turned, the theme changed, the app cleared away
+         *  behind others. The pages keep their numbers, since what's typed on one is filed under it. What can't be read back
+         *  (a page an update did away with) is let go, and the app opens as it does the first time. */
+        val Saver = Saver<Nav, String>(
+            save = { JournalJson.encodeToString(Kept(it.start, it.next, it.stack.toList())) },
+            restore = { kept ->
+                runCatching { JournalJson.decodeFromString<Kept>(kept) }.getOrNull()
+                    ?.takeIf { it.stack.isNotEmpty() }
+                    ?.let { Nav(it.start, it.next, it.stack) }
+            },
+        )
     }
 }
 

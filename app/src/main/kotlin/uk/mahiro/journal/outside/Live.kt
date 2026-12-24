@@ -10,7 +10,6 @@ import uk.mahiro.journal.core.MINUTE
 import uk.mahiro.journal.core.Session
 import uk.mahiro.journal.core.Vault
 import uk.mahiro.journal.core.chartDoses
-import uk.mahiro.journal.core.clockOf
 import uk.mahiro.journal.core.levelAt
 import uk.mahiro.journal.core.peopleOf
 import uk.mahiro.journal.core.sessionEnd
@@ -23,6 +22,7 @@ import uk.mahiro.journal.core.stacks
 import uk.mahiro.journal.core.substancesOf
 import uk.mahiro.journal.core.tr
 import uk.mahiro.journal.gen.Tok
+import uk.mahiro.journal.ui.endWord
 import uk.mahiro.journal.ui.stageWord
 
 /* The session going on, as it's shown outside the app: in a notification
@@ -104,7 +104,7 @@ fun linesAt(doses: List<ChartDose>, t: Long): List<String> {
     }
     return each.map { (ds, end) ->
         val d = ds.last()
-        if (t >= end) tr("{0} is over", d.label) else tr("{0} {1}, ends {2}", d.label, stageWord(ds, t.toDouble()), clockOf(end.toLong()))
+        if (t >= end) tr("{0} is over", d.label) else tr("{0} {1}, ends {2}", d.label, stageWord(ds, t.toDouble()), endWord(end.toLong(), t))
     }
 }
 
@@ -124,7 +124,7 @@ fun stageSaid(stage: String): String = tr(
 )
 
 /** The line said when it mustn't say what was taken. */
-fun unnamedLine(stage: String, end: Long): String = tr("{0}: {1}, ends around {2}", tr("Session"), stageSaid(stage), clockOf(end))
+fun unnamedLine(stage: String, end: Long, t: Long): String = tr("{0}: {1}, ends around {2}", tr("Session"), stageSaid(stage), endWord(end, t))
 
 /** Every moment something in the night changes: a dose taken, a stage begun, a substance over. */
 private fun changes(doses: List<ChartDose>, from: Long, to: Long): List<Long> {
@@ -169,7 +169,7 @@ fun planNow(now: Long = System.currentTimeMillis()): Plan? {
     // From now: what's said, and again at each change.
     val frames = (listOf(now) + changes(doses, now, end)).map { t ->
         val stage = stageAt(doses, t)
-        val lines = if (named) linesAt(doses, t).ifEmpty { listOf(unnamedLine(stage, end)) } else listOf(unnamedLine(stage, end))
+        val lines = if (named) linesAt(doses, t).ifEmpty { listOf(unnamedLine(stage, end, t)) } else listOf(unnamedLine(stage, end, t))
         Frame(t, lines, stage)
     }
 
