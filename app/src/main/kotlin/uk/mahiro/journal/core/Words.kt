@@ -87,10 +87,13 @@ object Words {
     internal fun loose(s: String) =
         s.replace(NOTE, "").replace(HYPHENS, " ").replace(SPACES, " ").trim().replace(STOP, "").lowercase(Locale.ROOT)
 
-    fun word(text: String, sense: String? = null): String {
+    fun word(text: String, sense: String? = null): String = translated(text, sense) ?: text
+
+    /** A line's Chinese, or null where there is none and it stays in English. */
+    internal fun translated(text: String, sense: String? = null): String? {
         val d = dict
-        if (lang == Lang.En || d == null) return text
-        return (sense?.let { d["$text|$it"] } ?: d[text]) ?: text
+        if (lang == Lang.En || d == null) return null
+        return sense?.let { d["$text|$it"] } ?: d[text]
     }
 
     /** A catalogue line in the reader's language, or as it is. */
