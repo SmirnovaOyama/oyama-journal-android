@@ -166,7 +166,8 @@ private class Measured(val key: String, val list: List<LevelEntry>) {
 @Composable
 fun LevelsPanel(adding: Boolean, onAdding: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val levels = Journal.data.levels
-    var editing by remember { mutableStateOf<LevelEntry?>(null) }
+    var changing by rememberSaveable { mutableStateOf<String?>(null) }
+    val editing = levels.firstOrNull { it.id == changing }
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     // One row per drug measured, the latest measured first.
     val drugs = remember(levels) { levels.groupBy(::drugKey).map { (k, list) -> Measured(k, list) }.sortedByDescending { it.last.time } }
@@ -269,7 +270,7 @@ fun LevelsPanel(adding: Boolean, onAdding: (Boolean) -> Unit, modifier: Modifier
                     val sub = listOfNotNull(afterDose(e), e.note).joinToString(tr(", "))
                     Segment(
                         k, newest.size,
-                        onClick = { editing = e },
+                        onClick = { changing = e.id },
                         supporting = if (sub.isEmpty()) null else ({ T(sub, Type.sm.tabular, maxLines = 1) }),
                         trailing = { T(dateOf(e.time), Type.caption.tabular, m.onSurfaceVariant) },
                     ) {
@@ -289,7 +290,7 @@ fun LevelsPanel(adding: Boolean, onAdding: (Boolean) -> Unit, modifier: Modifier
             initialDrug = cur?.last?.drug?.takeIf { it != OTHER_DRUG },
             onAdded = { picked = drugKey(it) },
             onDone = {
-                editing = null
+                changing = null
                 onAdding(false)
             },
         )
@@ -328,17 +329,17 @@ private fun MiniRange(drug: LevelDrug?, value: Double, sel: Boolean, modifier: M
 @Composable
 private fun LevelSheet(editing: LevelEntry?, initialDrug: String?, onAdded: (LevelEntry) -> Unit, onDone: () -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var drug by remember { mutableStateOf(editing?.drug ?: initialDrug ?: "") }
-    var choosing by remember { mutableStateOf(drug.isEmpty()) }
-    var name by remember { mutableStateOf(editing?.name ?: "") }
-    var unit by remember { mutableStateOf(editing?.unit ?: "") }
+    var drug by rememberSaveable { mutableStateOf(editing?.drug ?: initialDrug ?: "") }
+    var choosing by rememberSaveable { mutableStateOf(drug.isEmpty()) }
+    var name by rememberSaveable { mutableStateOf(editing?.name ?: "") }
+    var unit by rememberSaveable { mutableStateOf(editing?.unit ?: "") }
     val written = remember { editing?.let { fmtLevel(it.value) } ?: "" }
-    var text by remember { mutableStateOf(written) }
-    var time by remember { mutableLongStateOf(editing?.time?.toLong() ?: System.currentTimeMillis()) }
+    var text by rememberSaveable { mutableStateOf(written) }
+    var time by rememberSaveable { mutableLongStateOf(editing?.time?.toLong() ?: System.currentTimeMillis()) }
     // The last dose is filled in from the journal until it is changed here.
-    var typed by remember { mutableStateOf(editing?.lastDose?.toLong()) }
-    var touched by remember { mutableStateOf(editing != null) }
-    var note by remember { mutableStateOf(editing?.note ?: "") }
+    var typed by rememberSaveable { mutableStateOf(editing?.lastDose?.toLong()) }
+    var touched by rememberSaveable { mutableStateOf(editing != null) }
+    var note by rememberSaveable { mutableStateOf(editing?.note ?: "") }
     val doses = Journal.data.ingestions
     val dose = if (touched) typed else remember(doses, drug, time) { lastDoseBefore(doses, drug, time.toDouble())?.toLong() }
 

@@ -213,8 +213,8 @@ fun JournalScreen() {
     val atTop by remember { derivedStateOf { state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset < 40 } }
     val palette = c
     var tab by rememberSaveable { mutableStateOf("overview") }
-    var weighing by remember { mutableStateOf(false) }
-    var reading by remember { mutableStateOf(false) }
+    var weighing by rememberSaveable { mutableStateOf(false) }
+    var reading by rememberSaveable { mutableStateOf(false) }
     var onlyStarred by rememberSaveable { mutableStateOf(false) }
     val tabs = listOfNotNull(
         "overview" to trSense("Overview", "tab"),
@@ -621,10 +621,10 @@ fun feelsOf(s: Session): List<Feeling> {
 @Composable
 private fun Feelings(s: Session, live: Boolean) {
     val mine = feelsOf(s)
-    var open by remember(s.id) { mutableStateOf(false) }
-    var rating by remember(s.id) { mutableStateOf<String?>(null) }
-    var note by remember(s.id) { mutableStateOf("") }
-    var time by remember(s.id) { mutableStateOf(s.end) }
+    var open by rememberSaveable(s.id) { mutableStateOf(false) }
+    var rating by rememberSaveable(s.id) { mutableStateOf<String?>(null) }
+    var note by rememberSaveable(s.id) { mutableStateOf("") }
+    var time by rememberSaveable(s.id) { mutableStateOf(s.end) }
     var picked by remember(s.id) { mutableStateOf<String?>(null) }
     val ready = rating != null || note.isNotBlank()
     fun save() {

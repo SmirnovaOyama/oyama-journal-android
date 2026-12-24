@@ -42,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -199,7 +200,8 @@ private fun vibratorOf(context: Context): Vibrator? =
 fun Metronome(modifier: Modifier = Modifier) {
     if (!Features.on("emergencyTools")) return
     val context = LocalContext.current
-    var on by remember { mutableStateOf(false) }
+    // The beat goes on when the phone is turned.
+    var on by rememberSaveable { mutableStateOf(false) }
     val flash = remember { Animatable(0f) }
     LaunchedEffect(on) {
         if (!on) return@LaunchedEffect

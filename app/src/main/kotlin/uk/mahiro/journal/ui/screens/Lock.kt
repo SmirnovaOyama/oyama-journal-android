@@ -1,5 +1,8 @@
 package uk.mahiro.journal.ui.screens
 
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uk.mahiro.journal.MainActivity
+import uk.mahiro.journal.core.Boot
 import uk.mahiro.journal.core.Lang
 import uk.mahiro.journal.core.Store
 import uk.mahiro.journal.core.Vault
@@ -111,13 +116,21 @@ fun LockScreen(onOpen: () -> Unit) {
             confirmButton = {
                 Btn(w.yes, kind = BtnKind.Danger) {
                     asking = false
-                    Vault.wipe(context)
-                    onOpen()
+                    startOver(context)
                 }
             },
             dismissButton = { Btn(w.no, kind = BtnKind.Text) { asking = false } },
         )
     }
+}
+
+/** Erases everything, and starts the app afresh from its first screen. It's opened anew rather than made
+    again, so that no page that was open, nor anything typed in one, comes back; and the journal is opened
+    again, empty, or what's logged next would be written nowhere. */
+private fun startOver(context: Context) {
+    Vault.wipe(context)
+    Boot.openPrivate(context)
+    context.startActivity(Intent.makeRestartActivityTask(ComponentName(context, MainActivity::class.java)))
 }
 
 private const val MIN_CODE = 4
@@ -195,9 +208,7 @@ fun PrivacyScreen() {
             confirmButton = {
                 Btn(tr("Erase"), kind = BtnKind.Danger) {
                     erasing = false
-                    Vault.wipe(context)
-                    // Started afresh, from the first screen.
-                    (context as? android.app.Activity)?.recreate()
+                    startOver(context)
                 }
             },
             dismissButton = { Btn(tr("Keep it"), kind = BtnKind.Text) { erasing = false } },
