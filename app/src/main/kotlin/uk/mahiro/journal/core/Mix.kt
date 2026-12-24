@@ -92,7 +92,10 @@ private val BOILERPLATE = Regex("^(documented .* interaction on|tripsit classifi
 private fun isBoilerplate(note: String?) = note.isNullOrEmpty() || BOILERPLATE.containsMatchIn(note)
 
 /** A verdict on two substances. `note` is in English: a key for `tr`, or a source's own words. */
-data class PairResult(val a: Entry, val b: Entry, val verdict: String, val note: String? = null, val source: String? = null)
+data class PairResult(val a: Entry, val b: Entry, val verdict: String, val note: String? = null, val source: String? = null) {
+    /** The note in the reader's language: a rule's own line is among the app's words, a source's among the catalogue's. */
+    val says: String? get() = note?.let { n -> tr(n).takeIf { it != n } ?: dataText(n) }
+}
 
 private fun guess(a: Entry, b: Entry): PairResult? {
     // A blocker's kind says the opposite of what it does: what it meets is left to the rules.
