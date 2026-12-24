@@ -68,7 +68,6 @@ import uk.mahiro.journal.core.leadSubstances
 import uk.mahiro.journal.core.Store
 import uk.mahiro.journal.core.Words
 import uk.mahiro.journal.core.two
-import uk.mahiro.journal.core.clockOf
 import uk.mahiro.journal.core.sessionsOf
 import uk.mahiro.journal.core.since
 import uk.mahiro.journal.core.stackEnd
@@ -76,6 +75,7 @@ import uk.mahiro.journal.core.stacks
 import uk.mahiro.journal.core.tr
 import uk.mahiro.journal.gen.DarkPalette
 import uk.mahiro.journal.gen.LightPalette
+import uk.mahiro.journal.ui.endWord
 import uk.mahiro.journal.ui.inkedBitmap
 import uk.mahiro.journal.ui.screens.exampleDoses
 import uk.mahiro.journal.ui.NightRow
@@ -249,7 +249,7 @@ class SessionWidget : GlanceAppWidget() {
     private fun linesOf(doses: List<ChartDose>, now: Long): List<Line> = stacks(doses).mapNotNull { ds ->
         val end = stackEnd(ds) ?: return@mapNotNull null
         val over = now >= end
-        Line(ds, ds.last().label, if (over) stageSaid("over") else stageWord(ds, now.toDouble()), if (over) null else clockOf(end.toLong()))
+        Line(ds, ds.last().label, if (over) stageSaid("over") else stageWord(ds, now.toDouble()), if (over) null else endWord(end.toLong(), now))
     }
 
     // What the widget picker shows before it's placed: the intro's example night, at the size it's placed at.

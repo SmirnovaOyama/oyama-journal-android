@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -37,14 +38,19 @@ import uk.mahiro.journal.core.PairResult
 import uk.mahiro.journal.core.VERDICT
 import uk.mahiro.journal.core.checkPair
 import uk.mahiro.journal.core.dataText
+import uk.mahiro.journal.core.mechanismFor
 import uk.mahiro.journal.core.nameOf
 import uk.mahiro.journal.core.rank
 import uk.mahiro.journal.core.search
 import uk.mahiro.journal.core.tr
+import uk.mahiro.journal.gen.Mechanism
+import uk.mahiro.journal.ui.Advice
+import uk.mahiro.journal.ui.Advisories
 import uk.mahiro.journal.ui.Block
 import uk.mahiro.journal.ui.Btn
 import uk.mahiro.journal.ui.BtnKind
 import uk.mahiro.journal.ui.Cite
+import uk.mahiro.journal.ui.Disclosure
 import uk.mahiro.journal.ui.Footnote
 import uk.mahiro.journal.ui.Glyph
 import uk.mahiro.journal.ui.Linked
@@ -86,11 +92,34 @@ fun detailsOf(ids: List<String>): Map<String, Detail?>? {
     return loaded?.takeIf { it.first == key }?.second
 }
 
+/** Why a pair is dangerous, at length, folded away under it (components/WhyPair.tsx): the reader checking
+ *  several pairs has the verdicts first, and the one who wants the mechanism has all of it. */
+@Composable
+private fun WhyPair(why: Mechanism, open: Boolean, onToggle: () -> Unit) {
+    // Its words in line with the pair's, its own inset outside them.
+    MoreToggle(tr(why.title), open, Modifier.padding(top = 4.dp).offset(x = (-10).dp), onToggle)
+    Disclosure(open) {
+        Column(Modifier.padding(top = 4.dp)) {
+            Advisories(
+                listOf(
+                    Advice(tr(why.why), label = tr("Mechanism")),
+                    Advice(tr(why.signs), label = tr("Clinical presentation")),
+                    Advice(tr(why.worse), label = tr("Risk factors")),
+                    Advice(tr(why.watch), label = tr("Warning signs and response")),
+                ),
+            )
+            Cite(why.sources.map { tr(it) to null }, label = tr("References"))
+        }
+    }
+}
+
 @Composable
 fun MixScreen(start: List<String>) {
     val nav = LocalNav.current
     var ids by rememberSaveable { mutableStateOf(start.filter { it in Catalogue.byId }) }
     var q by rememberSaveable { mutableStateOf("") }
+    // The pairs whose why the reader has opened or closed. Kept here and not in the row, which forgets it once it has scrolled away and another page has been opened over this one.
+    var unfolded by rememberSaveable { mutableStateOf(mapOf<String, Boolean>()) }
     val chosen = ids.mapNotNull { Catalogue.byId[it] }
     val hits = remember(q, ids) { if (q.isBlank()) emptyList() else search(Catalogue.index, q, 30).filter { it.entry.learn != true && it.entry.id !in ids }.take(6) }
     val medicines = Person.medicines.mapNotNull { Catalogue.byId[it.first] }.filter { it.id !in ids }
@@ -203,6 +232,12 @@ fun MixScreen(start: List<String>) {
                             p.source == "Guess" -> Footnote(tr("No data on this exact combination. This is a cautious estimate based on each drug’s class"), Modifier.padding(top = 8.dp))
                             p.verdict == "Unknown" -> Footnote(tr("No source covers this pair"), Modifier.padding(top = 8.dp))
                             p.source != null -> Cite(listOf(p.source to null))
+                        }
+                        mechanismFor(p.a, p.b, p.verdict)?.let { why ->
+                            val pair = p.a.id + "+" + p.b.id
+                            // Open from the start where there's one pair to read.
+                            val open = unfolded[pair] ?: (pairs.size == 1)
+                            WhyPair(why, open) { unfolded = unfolded + (pair to !open) }
                         }
                     }
                 }

@@ -99,6 +99,7 @@ import uk.mahiro.journal.ui.BtnKind
 import uk.mahiro.journal.ui.Chip
 import uk.mahiro.journal.ui.IconBtn
 import uk.mahiro.journal.ui.Field
+import uk.mahiro.journal.ui.endWord
 import uk.mahiro.journal.ui.Footnote
 import uk.mahiro.journal.ui.Glyph
 import uk.mahiro.journal.ui.SessionMark
@@ -148,7 +149,7 @@ private fun WhereEach(doses: List<ChartDose>, now: Long, modifier: Modifier = Mo
                 KeySquare(Tok.curves[d.colorIndex])
                 Spacer(Modifier.width(8.dp))
                 T(
-                    if (now >= end) tr("{0} is over", d.label) else tr("{0}: {1}, ends around {2}", d.label, stageWord(ds, now.toDouble()), clockOf(end.toLong())),
+                    if (now >= end) tr("{0} is over", d.label) else tr("{0}: {1}, ends around {2}", d.label, stageWord(ds, now.toDouble()), endWord(end.toLong(), now)),
                     Type.sm.tabular,
                     if (now >= end) m.onSurfaceVariant else m.onSurface,
                 )

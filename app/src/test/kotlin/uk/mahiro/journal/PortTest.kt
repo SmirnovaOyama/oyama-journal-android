@@ -22,15 +22,16 @@ import uk.mahiro.journal.core.fmtAmount
 import uk.mahiro.journal.core.fmtDose
 import uk.mahiro.journal.core.formatMinutes
 import uk.mahiro.journal.core.formatSpan
+import uk.mahiro.journal.core.mechanismFor
 import uk.mahiro.journal.core.mixRows
 import uk.mahiro.journal.core.search
 import java.io.File
 import kotlin.math.abs
 
 /* The Kotlin port against the site itself. tools/expected.mjs runs the
-   site's own lib/mix.ts, lib/data.ts, lib/time.ts and lib/doseBands.ts over
-   the catalogue and writes down what they answer; this asks the port the
-   same and expects the same, pair for pair.
+   site's own lib/mix.ts, lib/mechanisms.ts, lib/data.ts, lib/time.ts and
+   lib/doseBands.ts over the catalogue and writes down what they answer; this
+   asks the port the same and expects the same, pair for pair.
 
        node tools/expected.mjs build/expected.json
        ./gradlew :app:testDebugUnitTest -Pexpected=$PWD/build/expected.json
@@ -94,8 +95,8 @@ class PortTest {
             val a = row[0].text()!!
             val b = row[1].text()!!
             val r = checkPair(Catalogue.byId.getValue(a), Catalogue.byId.getValue(b), Catalogue.detail(a), Catalogue.detail(b), Catalogue.matrix)
-            val got = listOf(r.verdict, r.source, r.note?.takeIf { it.isNotEmpty() })
-            val want = listOf(row[2].text(), row[3].text(), row[4].text()?.takeIf { it.isNotEmpty() })
+            val got = listOf(r.verdict, r.source, r.note?.takeIf { it.isNotEmpty() }, mechanismFor(r.a, r.b, r.verdict)?.id)
+            val want = listOf(row[2].text(), row[3].text(), row[4].text()?.takeIf { it.isNotEmpty() }, row[5].text())
             if (got != want) wrong += "$a + $b: $got, the site says $want"
         }
         assertEquals("${wrong.size} pairs differ:\n${wrong.take(25).joinToString("\n")}", 0, wrong.size)

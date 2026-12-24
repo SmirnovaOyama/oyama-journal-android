@@ -50,6 +50,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import uk.mahiro.journal.core.ChartDose
+import uk.mahiro.journal.core.DAY
 import uk.mahiro.journal.core.Feeling
 import uk.mahiro.journal.core.Course
 import uk.mahiro.journal.core.Piece
@@ -455,6 +456,9 @@ fun stageWord(ds: List<ChartDose>, at: Double): String {
     }
 }
 
+/** When something ends: the time of day, or the date once that's a day or more away, since a time alone is read as the next one. */
+fun endWord(end: Long, now: Long): String = if (end - now < DAY) clockOf(end) else dayMonth(end)
+
 /** A session: each substance's doses added into one curve, over the hours of the night. */
 @Composable
 fun SessionChart(doses: List<ChartDose>, now: Long?, modifier: Modifier = Modifier, tall: Boolean = false, marks: List<Feeling> = emptyList(), still: Boolean = false, touch: Boolean = true) {
@@ -516,11 +520,12 @@ fun SessionChart(doses: List<ChartDose>, now: Long?, modifier: Modifier = Modifi
             val colour = Tok.curves[ds[0].colorIndex % Tok.curves.size]
             val p = Tok.easeInk.transform(((elapsed - 60 - k * 80) / 900f).coerceIn(0f, 1f))
             val x0 = firstX(pieces)
-            val x1 = lastX(pieces)
+            // One that outlasts the chart is drawn as far as its edge.
+            val x1 = min(lastX(pieces), w)
             val path = piecesPath(pieces)
             val filled = Path().apply {
                 addPath(path)
-                lineTo(x1, y(0.0))
+                lineTo(lastX(pieces), y(0.0))
                 lineTo(x0, y(0.0))
                 close()
             }
@@ -555,7 +560,7 @@ fun SessionChart(doses: List<ChartDose>, now: Long?, modifier: Modifier = Modifi
         }
         // Where each dose was taken: a ring on the baseline, and nothing else drawn along it. One taken over a
         // while has its ring where it began; its slower rise is in the curve.
-        doses.sortedBy { it.time }.forEachIndexed { k, d ->
+        doses.filter { it.time <= night.end }.sortedBy { it.time }.forEachIndexed { k, d ->
             val p = Tok.easeOut.transform(((elapsed - k * 80) / 220f).coerceIn(0f, 1f))
             if (p <= 0f) return@forEachIndexed
             val at = Offset(x(d.time.toDouble()), y(0.0))

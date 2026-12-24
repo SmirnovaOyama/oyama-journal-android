@@ -481,7 +481,8 @@ fun MoreToggle(text: String, open: Boolean, modifier: Modifier = Modifier, onCli
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        T(text, Type.caption.copy(fontWeight = FontWeight.Medium), m.onSurfaceVariant)
+        // A long one wraps and leaves the chevron its room.
+        T(text, Type.caption.copy(fontWeight = FontWeight.Medium), m.onSurfaceVariant, Modifier.weight(1f, fill = false))
         Glyph("chevron-down", 14.dp, m.onSurfaceVariant, Modifier.graphicsLayer { rotationZ = turn })
     }
 }
