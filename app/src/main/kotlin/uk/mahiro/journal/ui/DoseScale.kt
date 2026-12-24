@@ -53,13 +53,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import uk.mahiro.journal.core.BAND_ORDER
+import uk.mahiro.journal.core.DoseModel
 import uk.mahiro.journal.core.DoseRow
+import uk.mahiro.journal.core.LabelDoses
 import uk.mahiro.journal.core.Wording
 import uk.mahiro.journal.core.bandOf
 import uk.mahiro.journal.core.dataText
 import uk.mahiro.journal.core.doseModel
 import uk.mahiro.journal.core.fmtAmount
 import uk.mahiro.journal.core.isRecreational
+import uk.mahiro.journal.core.labelPlace
+import uk.mahiro.journal.core.lastLevel
+import uk.mahiro.journal.core.levelsEnd
+import uk.mahiro.journal.core.phraseList
 import uk.mahiro.journal.core.stepped
 import uk.mahiro.journal.core.tr
 import uk.mahiro.journal.core.unitText
@@ -84,6 +90,9 @@ class BandWords(val label: String, val says: String)
 
 val BAND_WORDS = mapOf(
     "below" to BandWords(label = "Below threshold", says = "Most people feel little or nothing at this amount."),
+    // Where the source's own levels stop short (core/Dose.kt).
+    "under" to BandWords(label = "Below the source’s levels", says = "The source gives no level below Common."),
+    "over" to BandWords(label = "Above the source’s levels", says = "The source gives no level above {0}. That doesn’t mean a larger amount is safe."),
     "threshold" to BandWords(label = "Threshold", says = "The first effects can just be felt."),
     "light" to BandWords(label = "Light", says = "Noticeable but easy to manage. A good place to start, especially with a new batch."),
     "common" to BandWords(label = "Common", says = "The full, typical effect for most people."),
@@ -100,6 +109,25 @@ private val SUGAR_SAYS = mapOf(
     "heavy" to "As much as a glucose tolerance test gives (75 g) or more: blood sugar climbs high, more so with diabetes.",
 )
 
+/** Where an amount is against a label's doses, on a row that has those and no levels. */
+private val LABEL_PLACES = mapOf("less" to "Below the label’s dose", "dose" to "The label’s dose", "more" to "Above the label’s dose")
+
+private fun bandName(b: String) = tr(BAND_WORDS.getValue(b).label)
+
+/** What an amount in this band is like: in the row's own words where it has them. */
+private fun bandSays(row: DoseRow, b: String, sugar: Boolean): String = when (b) {
+    "over" -> tr(BAND_WORDS.getValue(b).says, bandName(lastLevel(row) ?: "common"))
+    "under", "extreme", "threshold" -> tr(BAND_WORDS.getValue(b).says)
+    else -> row.says?.get(b)?.let(::dataText) ?: tr(SUGAR_SAYS[b].takeIf { sugar } ?: BAND_WORDS.getValue(b).says)
+}
+
+/** The scale's ticks: each level's run in its colour, plain past the last where the source has none above
+ *  Common. A label's doses have no levels, only the ordinary amount, in the accent. */
+private fun zonesOf(model: DoseModel, p: Palette): List<Zone> {
+    if (model.row.label != null) return model.seg["common"]?.let { listOf(Zone(it.first, p.accentInk), Zone(it.second * 1.0001, p.textMuted)) } ?: emptyList()
+    return BAND_ORDER.mapNotNull { b -> model.seg[b]?.let { Zone(it.first, tierColor(p, b)) } } + listOfNotNull(levelsEnd(model.row)?.let { Zone(it, p.borderStrong) })
+}
+
 private const val EXTREME_WARNING =
     "Too little is known to judge the risk of an amount this large, and taking it is strongly advised against. If it is taken all the same, do not be alone. If it has already been taken, get emergency help at once for confusion, seizures, trouble breathing or chest pain."
 
@@ -110,6 +138,7 @@ fun tierColor(p: Palette, band: String): Color = when (band) {
     "strong" -> p.tierStrong
     "heavy" -> p.tierHeavy
     "extreme" -> p.tierExtreme
+    "over" -> p.text
     else -> p.textMuted
 }
 
@@ -291,7 +320,8 @@ fun LevelRail(
  * amount at that level is like, and what one this large is met with. `value`
  * is in the row's own unit, or null while nothing is written. With `onPick`
  * the rail sets the amount; without, it is only read. `quiet` keeps the
- * words for the levels that want care (several rails in one list).
+ * words for the levels that want care (several rails in one list). On a row
+ * with a label's doses the rail only names where the amount is against them.
  */
 @Composable
 fun AmountRail(
@@ -306,7 +336,8 @@ fun AmountRail(
     var follow by remember { mutableStateOf(false) }
     val palette = c
     val at = value ?: model.initial
-    val band = bandOf(model, at)
+    // Null where the row has a label's doses, which have no levels.
+    val band = if (row.label == null) bandOf(model, at) else null
     val llo = log10(model.domain.first)
     val lhi = log10(model.domain.second)
     fun valueAt(p: Float): Double = stepped(model, 10.0.pow(llo + p * (lhi - llo)))
@@ -319,9 +350,9 @@ fun AmountRail(
             value = at,
             band = model.seg["common"] ?: (model.start to model.start),
             domain = model.domain,
-            label = tr(BAND_WORDS.getValue(band).label),
-            tone = tierColor(palette, band),
-            zones = BAND_ORDER.mapNotNull { b -> model.seg[b]?.let { Zone(it.first, tierColor(palette, b)) } },
+            label = if (band != null) bandName(band) else labelPlace(row, at)?.let { tr(LABEL_PLACES.getValue(it)) } ?: "",
+            tone = if (band != null) tierColor(palette, band) else palette.text,
+            zones = zonesOf(model, palette),
             breakFrom = model.extreme,
             follow = follow,
             said = tr("Amount in {0}", unit),
@@ -341,17 +372,16 @@ fun AmountRail(
         // What this amount is like, once there is one.
         val over = value != null && band != "extreme" && most != null && value > most
         val told = when {
-            value == null -> null
-            quiet && band !in listOf("heavy", "extreme") && !over -> null
+            value == null || band == null -> null
+            quiet && band !in CARE && !over -> null
             else -> band to over
         }
         AnimatedContent(told, transitionSpec = { settleThrough() }, label = "says") { now ->
             if (now != null) Column(focusing().padding(top = 8.dp)) {
                 val (b, above) = now
                 if (above) T(tr(if (rx?.otc == true) "Above the label’s dose." else "Above the prescribed dose."), Type.sm)
-                if (!quiet || b == "heavy" || b == "extreme") {
-                    val says = if (b != "extreme" && b != "threshold") row.says?.get(b)?.let(::dataText) ?: (if (sugar) SUGAR_SAYS[b]?.let { tr(it) } else null) else null
-                    T(says ?: tr(BAND_WORDS.getValue(b).says), if (b == "extreme") Type.smStrong else Type.sm, if (b == "extreme") extremeInk else m.onSurfaceVariant)
+                if (!quiet || b in CARE) {
+                    T(bandSays(row, b, sugar), if (b == "extreme") Type.smStrong else Type.sm, if (b == "extreme") extremeInk else m.onSurfaceVariant)
                 }
             }
         }
@@ -360,6 +390,9 @@ fun AmountRail(
         }
     }
 }
+
+/** The bands that are said even where the rest are left out. */
+private val CARE = listOf("heavy", "extreme", "over")
 
 /** Room made for a warning, which comes into focus in it: nothing slides or is wiped open. */
 @Composable
@@ -382,7 +415,7 @@ internal fun twitch(ms: Long): Pair<Int, Int> = when ((ms % 1200) * 100 / 1200) 
     else -> STILL
 }
 
-/** A route's doses: an amount to read off, what that amount is like, and each level's range. */
+/** A route's doses: an amount to read off, what that amount is like, and each level's range, or a label's doses in its own terms. */
 @Composable
 fun DoseRuler(
     row: DoseRow,
@@ -405,8 +438,9 @@ fun DoseRuler(
     }
     LaunchedEffect(value) { onPick(value) }
     val palette = c
-    val band = bandOf(model, value)
-    val tone = tierColor(palette, band)
+    // Null where the row has a label's doses: an amount is only below them, within them or above.
+    val band = if (row.label == null) bandOf(model, value) else null
+    val tone = if (band != null) tierColor(palette, band) else palette.text
     val unit = unitText(row.unit)
     val rx = row.prescribed
     val most = rx?.single ?: rx?.daily
@@ -415,7 +449,7 @@ fun DoseRuler(
     val lhi = log10(model.domain.second)
     fun valueAt(p: Float): Double = stepped(model, 10.0.pow(llo + p * (lhi - llo)))
     val common = model.seg["common"] ?: (model.start to model.start)
-    val zones = BAND_ORDER.mapNotNull { b -> model.seg[b]?.let { Zone(it.first, tierColor(palette, b)) } }
+    val zones = zonesOf(model, palette)
     val extremeInk = lerp(palette.tierExtreme, m.onSurface, 0.1f)
     val shownNumber = String.format(Locale.ROOT, "%.${model.decimals}f", value)
 
@@ -432,7 +466,7 @@ fun DoseRuler(
             value = value,
             band = common,
             domain = model.domain,
-            label = tr(BAND_WORDS.getValue(band).label),
+            label = if (band != null) bandName(band) else labelPlace(row, value)?.let { tr(LABEL_PLACES.getValue(it)) } ?: "",
             tone = tone,
             zones = zones,
             breakFrom = model.extreme,
@@ -451,7 +485,7 @@ fun DoseRuler(
         )
         // What this amount is like. The words change in place, the rows under them stay where they are.
         val over = band != "extreme" && most != null && value > most
-        AnimatedContent(
+        if (band != null) AnimatedContent(
             targetState = band to over,
             transitionSpec = { settleThrough() },
             modifier = Modifier.padding(top = 12.dp).heightIn(min = 44.dp),
@@ -459,11 +493,11 @@ fun DoseRuler(
         ) { (b, above) ->
             Column(focusing()) {
                 if (above) T(aboveLine, Type.sm)
-                val says = if (b != "extreme" && b != "threshold") row.says?.get(b)?.let(::dataText) ?: (if (sugar) SUGAR_SAYS[b]?.let { tr(it) } else null) else null
-                T(says ?: tr(BAND_WORDS.getValue(b).says), if (b == "extreme") Type.smStrong else Type.sm, if (b == "extreme") extremeInk else m.onSurfaceVariant)
+                T(bandSays(row, b, sugar), if (b == "extreme") Type.smStrong else Type.sm, if (b == "extreme") extremeInk else m.onSurfaceVariant)
             }
         }
-        Column(Modifier.padding(top = 4.dp)) {
+        row.label?.let { label -> LabelUses(label, Modifier.padding(top = 12.dp)) { set(stepped(model, it)) } }
+        if (band != null) Column(Modifier.padding(top = 4.dp)) {
             for (b in BAND_ORDER) {
                 val seg = model.seg[b] ?: continue
                 val text = when {
@@ -497,7 +531,7 @@ fun DoseRuler(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            T(tr(BAND_WORDS.getValue(b).label), if (here) Type.smStrong else Type.sm, if (here) m.onSurface else m.onSurfaceVariant)
+                            T(bandName(b), if (here) Type.smStrong else Type.sm, if (here) m.onSurface else m.onSurfaceVariant)
                             val line = if (b != "extreme" && most != null && seg.first >= most)
                                 tr(if (rx?.otc == true) "{0}, above the label’s dose" else "{0}, above the prescribed dose", text)
                             else text
@@ -517,7 +551,11 @@ fun DoseRuler(
             val gap = if (Words.isZh) "" else " "
             fun amount(n: Double) = "${fmtAmount(n)} $unit"
             val line = buildString {
-                append(tr("These levels are from {0}: amounts taken recreationally.", row.source ?: ""))
+                // A row that words its own levels isn't one taken for a high (naloxone by mouth).
+                append(tr(if (row.says != null) "These levels are from {0}." else "These levels are from {0}: amounts taken recreationally.", row.source ?: ""))
+                row.filled?.takeIf { it.isNotEmpty() }?.let {
+                    append(gap + tr("{0} has no amount for {1}, so Oyama works it out from the levels it does give.", row.source ?: "", phraseList(it.map(::bandName))))
+                }
                 if (model.extreme != null) append(gap + tr("Extreme is a level Oyama adds for harm reduction. The source has none: here it begins at twice where Heavy does."))
                 if (rx != null) {
                     append(gap)
@@ -533,5 +571,22 @@ fun DoseRuler(
             if (rx != null) Cite(listOf(dataText(rx.source) to rx.url.ifEmpty { null }), Modifier.padding(bottom = 4.dp))
         }
         if (footer != null) Box(Modifier.padding(top = 6.dp)) { footer() }
+    }
+}
+
+/** A label's doses in its own terms, each set on the scale at a press, then what it says of taking more, and where it is. */
+@Composable
+private fun LabelUses(label: LabelDoses, modifier: Modifier = Modifier, onPick: (Double) -> Unit) {
+    Column(modifier) {
+        for (use in label.uses) {
+            Surface(onClick = { onPick((use.low + use.high) / 2) }, color = Color.Transparent, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(vertical = 6.dp)) {
+                    T(dataText(use.name), Type.sm)
+                    T(dataText(use.says), Type.sm, m.onSurfaceVariant)
+                }
+            }
+        }
+        label.note?.let { T(dataText(it), Type.sm, m.onSurfaceVariant, Modifier.padding(top = 6.dp)) }
+        Cite(label.sources.map { dataText(it.name) to it.url.ifEmpty { null } }, Modifier.padding(bottom = 6.dp))
     }
 }

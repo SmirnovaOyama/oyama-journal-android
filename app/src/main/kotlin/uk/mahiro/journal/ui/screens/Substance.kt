@@ -208,6 +208,9 @@ private fun said(q: Quoted?): String {
     return Words.dataWhole(text).ifEmpty { inZh(q.tr).ifEmpty { text } }
 }
 
+/** Comes as tablets, sprays or vials of a set strength: nothing to weigh, or to measure out as a liquid. */
+private fun comesMeasured(d: Detail) = d.category == "Cardiovascular" || d.category == "Endocrine" || d.preMeasured == true
+
 private fun citeNames(s: String?): List<Pair<String, String?>> = (s ?: "").split(Regex("\\s*[,;、]\\s*")).filter { it.isNotEmpty() }.map { it to null }
 
 private fun routesOf(d: Detail): List<String> = (d.doseRows.map { it.roa } + d.durationRows.map { it.roa }).distinct()
@@ -344,7 +347,7 @@ fun SubstanceScreen(id: String) {
                     DoseAdvice(detail, dose)
                 }
             }
-            if (dose != null && tooSmallToWeigh(dose)) item(key = "volumetric-${detail.id}-$roa") {
+            if (dose != null && !comesMeasured(detail) && tooSmallToWeigh(dose)) item(key = "volumetric-${detail.id}-$roa") {
                 Volumetric(dose, detail.id, nameOf(detail), Regex("benzodiazepine", RegexOption.IGNORE_CASE).containsMatchIn(detail.chemicalClass ?: ""))
             }
             if (detail.doseRows.any { it.absorbed != null }) item(key = "absorption") { Absorption(detail.doseRows, roa) { route = it } }
@@ -497,7 +500,7 @@ private val NOTE = Regex("^Note:\\s*", RegexOption.IGNORE_CASE)
 
 @Composable
 private fun DoseAdvice(detail: Detail, dose: DoseRow?) {
-    val tablets = detail.category == "Cardiovascular" || detail.category == "Endocrine" || detail.preMeasured == true
+    val tablets = comesMeasured(detail)
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Said once: for some, the basis is the advisory at the top of the page, word for word.
         val basis = detail.doseBasis?.replace(NOTE, "")?.trim()
@@ -505,7 +508,8 @@ private fun DoseAdvice(detail: Detail, dose: DoseRow?) {
         if (!tablets && (dose == null || Regex("^(g|mg|μg|µg)\\b").containsMatchIn(dose.unit))) {
             Footnote(tr("Use a milligram scale. Eyeballing powder is how people get hurt. Start with a light dose, especially with a new batch."))
         }
-        Cite(citeNames(dose?.source ?: "PsychonautWiki"), Modifier.padding(top = 0.dp))
+        // A label's doses have named their sources already, with links.
+        if (dose?.label == null) Cite(citeNames(dose?.source ?: "PsychonautWiki"), Modifier.padding(top = 0.dp))
     }
 }
 

@@ -95,6 +95,22 @@ for (const id of new Set([...known, ...index.slice(0, 600).map(e => e.id)])) {
         return [r.roa, x.lo, x.hi, x.step, x.breakFrom ?? null, x.threshold ?? null, x.domain[0]];
     });
 }
+// Where each row's amounts stand: its threshold, where its source's levels stop, and its
+// label's doses, asked at the ends of every level and use and between. A site from before
+// label doses has none of these to ask.
+const levels = await lib('doseBands.ts');
+if (levels.outsideLevels) {
+    out.levels = {};
+    for (const e of index) {
+        const rows = detail(e.id)?.doseRows ?? [];
+        if (!rows.length) continue;
+        out.levels[e.id] = rows.map(r => {
+            const ends = [...Object.values(r.segments ?? {}).flat(), ...(r.label?.uses.flatMap(u => u.dose) ?? []), r.label?.single, levels.thresholdOf(r)].filter(v => v != null);
+            const asked = [...new Set(ends.flatMap(v => [v * 0.9, v, v * 1.1]))].sort((a, b) => a - b);
+            return [r.roa, levels.thresholdOf(r), levels.lastLevel(r), levels.levelsEnd(r)[0]?.from ?? null, asked.map(v => [v, levels.outsideLevels(r, v), levels.labelPlace(r, v)])];
+        });
+    }
+}
 // An account's keys (src/lib/keys.ts): what a password and a recovery key
 // make, a journal key wrapped by each, and a journal sealed with it.
 {

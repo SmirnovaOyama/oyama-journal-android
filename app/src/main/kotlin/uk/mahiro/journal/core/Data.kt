@@ -48,6 +48,17 @@ data class Absorbed(val min: Double = 0.0, val max: Double = 0.0, val source: St
 @Serializable
 data class Prescribed(val single: Double? = null, val daily: Double? = null, val otc: Boolean? = null, val note: String? = null, val source: String = "", val url: String = "")
 
+/** One of a label's doses: what it is for or how it is sold, the amount at one time, and what the label says of it. */
+@Serializable
+data class LabelUse(val name: String = "", val dose: List<Double> = emptyList(), val says: String = "") {
+    val low get() = dose.firstOrNull() ?: 0.0
+    val high get() = dose.lastOrNull() ?: 0.0
+}
+
+/** A medicine's label's own doses, for one nobody takes for a high. `single` is the most the label gives at one time, left out where it sets none (naloxone). */
+@Serializable
+data class LabelDoses(val single: Double? = null, val uses: List<LabelUse> = emptyList(), val note: String? = null, val sources: List<NamedLink> = emptyList())
+
 @Serializable
 data class DoseRow(
     val roa: String = "",
@@ -57,6 +68,10 @@ data class DoseRow(
     val source: String? = null,
     val prescribed: Prescribed? = null,
     val unit: String = "",
+    /** Such a row has no levels: `common` is the ordinary amount. */
+    val label: LabelDoses? = null,
+    /** The levels its source has no amount for, worked out from the ones it has. */
+    val filled: List<String>? = null,
     val threshold: String? = null,
     val light: String? = null,
     val common: String? = null,
