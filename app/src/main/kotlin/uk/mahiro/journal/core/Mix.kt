@@ -45,6 +45,11 @@ fun namesFor(e: Entry): Set<String> {
     add(e.name)
     aliasList(e.aliases).forEach(::add)
 
+    // An antidote or blocker is filed with what it blocks (naloxone as an opioid), but a list's rows for
+    // those families are about the drugs themselves: it answers to its own names alone, and what it meets
+    // is left to the rules.
+    if (isBlocker(e)) return keys
+
     val id = e.id.lowercase(Locale.ROOT)
     val chem = e.chemicalClass.lowercase(Locale.ROOT)
     GROUP[e.category]?.let(::add)
@@ -90,9 +95,14 @@ private val BOILERPLATE = Regex("^(documented .* interaction on|tripsit classifi
 private fun isBoilerplate(note: String?) = note.isNullOrEmpty() || BOILERPLATE.containsMatchIn(note)
 
 /** A verdict on two substances. `note` is in English: a key for `tr`, or a source's own words. */
-data class PairResult(val a: Entry, val b: Entry, val verdict: String, val note: String? = null, val source: String? = null)
+data class PairResult(val a: Entry, val b: Entry, val verdict: String, val note: String? = null, val source: String? = null) {
+    /** The note in the reader's language: a rule's own line is among the app's words, a source's among the catalogue's. */
+    val says: String? get() = note?.let { n -> tr(n).takeIf { it != n } ?: dataText(n) }
+}
 
 private fun guess(a: Entry, b: Entry): PairResult? {
+    // A blocker's kind says the opposite of what it does: what it meets is left to the rules.
+    if (isBlocker(a) || isBlocker(b)) return null
     fun has(c: String) = a.category == c || b.category == c
     fun both(cs: List<String>) = a.category in cs && b.category in cs
     if (both(listOf("Depressant", "Opioid")))
@@ -105,22 +115,40 @@ private fun guess(a: Entry, b: Entry): PairResult? {
 }
 
 private val RESPIRATORY = Regex("benzodiazepine|thienodiazepine|barbiturate|gabapentinoid", RegexOption.IGNORE_CASE)
+private val BENZO = Regex("benzodiazepine|thienodiazepine", RegexOption.IGNORE_CASE)
 private val ADRENERGIC = setOf("cocaine", "ephedrine", "pseudoephedrine", "methylphenidate")
 private val HOT = Regex("MDxx|amphetamine|cathinone", RegexOption.IGNORE_CASE)
 private val TROPANE = Regex("tropane|phenidate", RegexOption.IGNORE_CASE)
 
+/* Antidotes and blockers. Each sits on a receptor without switching it on, so it doesn't sedate or slow
+   breathing, and with the drug it blocks it undoes the effect instead of adding to it. The catalogue files
+   them with what they block, which is why their kind can't answer for them. Only the ones that do nothing
+   but block are here; a mixed agonist antagonist (nalorphine, levallorphan, eptazocine) still sedates and
+   is left to its kind. */
+private val BLOCKS: Map<String, String> = mapOf("flumazenil" to "benzoblocker") + listOf(
+    "naloxone", "naltrexone", "nalmefene", "naloxegol", "samidorphan", "alvimopan", "methylnaltrexone-bromide", "methocinnamox",
+    "cyprodime", "naltrindole", "norbinaltorphimine", "naloxazone", "naloxonazine", "nalodeine", "6a-6-naloxol", "6b-naltrexol",
+    "b-funaltrexamine", "chlornaltrexamine", "5-guanidinonaltrindole", "gemazocine", "ly-255-582", "quadazocine",
+).associateWith { "opioidblocker" }
+
+private fun isBlocker(e: Entry) = e.id in BLOCKS
+
 /** What a substance does in the body, for the pairs no source covers (lib/traits.ts). */
 fun traitsOf(e: Entry): Set<String> {
+    // A blocker keeps what AI judged of it (flumazenil brings on seizures), and takes nothing from the kind it is filed under.
+    BLOCKS[e.id]?.let { return (e.traits ?: emptyList()).toSet() + it }
     AI_TRAITS[e.id]?.let { return it.toSet() }
     val out = HashSet<String>(e.traits ?: emptyList())
     val groups = e.groups ?: emptyList()
     if (e.src == "wd" && e.traits != null) {
         if ("maois" in groups) out += "maoi"
         if ("ssris" in groups) out += "serotonin"
+        if ("opioids" in groups) out += "opioid"
+        if ("benzodiazepines" in groups) out += "benzo"
         return out
     }
     when (e.category) {
-        "Opioid" -> out += listOf("sedating", "breathing")
+        "Opioid" -> out += listOf("opioid", "sedating", "breathing")
         "Depressant" -> {
             out += "sedating"
             if (RESPIRATORY.containsMatchIn(e.chemicalClass) || "benzodiazepines" in groups || "barbiturates" in groups || e.id in listOf("ghb", "gbl", "1-4-butanediol")) out += "breathing"
@@ -132,6 +160,7 @@ fun traitsOf(e: Entry): Set<String> {
         "Psychedelic" -> out += "psychedelic"
         "Cannabinoid" -> out += "cannabinoid"
     }
+    if (BENZO.containsMatchIn(e.chemicalClass) || "benzodiazepines" in groups) out += "benzo"
     if ("maois" in groups || e.chemicalClass.contains("MAOI")) out += "maoi"
     if (e.chemicalClass.contains("SSRI")) out += listOf("serotonin", "bleeding")
     if (e.chemicalClass.contains("Tricyclic")) out += listOf("serotonin", "anticholinergic", "qt", "seizure")

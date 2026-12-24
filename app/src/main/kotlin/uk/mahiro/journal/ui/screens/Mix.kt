@@ -225,7 +225,8 @@ fun MixScreen(start: List<String>) {
                             T("${nameOf(p.a)} ${tr("with")} ${nameOf(p.b)}", Type.smStrong, modifier = Modifier.weight(1f))
                             T(tr(v.label), Type.xsStrong, colour)
                         }
-                        if (p.note != null) Linked(dataText(p.note), Type.sm, m.onSurfaceVariant, Modifier.padding(top = 6.dp))
+                        val says = p.says
+                        if (says != null) Linked(says, Type.sm, m.onSurfaceVariant, Modifier.padding(top = 6.dp))
                         else if (pairs.size > 1) T(tr(v.meaning), Type.sm, m.onSurfaceVariant, Modifier.padding(top = 6.dp))
                         when {
                             p.source == "AI" -> Footnote(tr("No source covers this pair, so AI worked this out from what each one does in the body. It may be wrong: ask a pharmacist before relying on it."), Modifier.padding(top = 8.dp))

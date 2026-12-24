@@ -73,6 +73,12 @@ for (let k = 0; k < 2500; k++) pairs.push([known[Math.floor(rnd() * known.length
 // And one for each why none of those run into.
 pairs.push(...[['poppers', 'viagra'], ['3c-e', 'levonordefrin']].filter(p => p.every(id => byId.has(id))));
 
+// Every antidote and blocker with what it blocks and what it doesn't: too few of them turn up above.
+const blockers = 'flumazenil naloxone naltrexone nalmefene naloxegol samidorphan alvimopan methylnaltrexone-bromide methocinnamox cyprodime naltrindole norbinaltorphimine naloxazone naloxonazine nalodeine 6a-6-naloxol 6b-naltrexol b-funaltrexamine chlornaltrexamine 5-guanidinonaltrindole gemazocine ly-255-582 quadazocine nalorphine levallorphan eptazocine'
+    .split(' ')
+    .filter(id => byId.has(id));
+for (const a of blockers) for (const b of known) pairs.push([a, b]);
+
 const out = { pairs: [], rows: {}, search: {}, describe: {}, course: {}, rail: {}, fmt: [] };
 for (const [a, b] of pairs) {
     if (a === b) continue;
@@ -97,6 +103,22 @@ for (const id of new Set([...known, ...index.slice(0, 600).map(e => e.id)])) {
         const x = railOf(r);
         return [r.roa, x.lo, x.hi, x.step, x.breakFrom ?? null, x.threshold ?? null, x.domain[0]];
     });
+}
+// Where each row's amounts stand: its threshold, where its source's levels stop, and its
+// label's doses, asked at the ends of every level and use and between. A site from before
+// label doses has none of these to ask.
+const levels = await lib('doseBands.ts');
+if (levels.outsideLevels) {
+    out.levels = {};
+    for (const e of index) {
+        const rows = detail(e.id)?.doseRows ?? [];
+        if (!rows.length) continue;
+        out.levels[e.id] = rows.map(r => {
+            const ends = [...Object.values(r.segments ?? {}).flat(), ...(r.label?.uses.flatMap(u => u.dose) ?? []), r.label?.single, levels.thresholdOf(r)].filter(v => v != null);
+            const asked = [...new Set(ends.flatMap(v => [v * 0.9, v, v * 1.1]))].sort((a, b) => a - b);
+            return [r.roa, levels.thresholdOf(r), levels.lastLevel(r), levels.levelsEnd(r)[0]?.from ?? null, asked.map(v => [v, levels.outsideLevels(r, v), levels.labelPlace(r, v)])];
+        });
+    }
 }
 // An account's keys (src/lib/keys.ts): what a password and a recovery key
 // make, a journal key wrapped by each, and a journal sealed with it.

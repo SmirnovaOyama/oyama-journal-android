@@ -163,7 +163,11 @@ async function mixRules() {
             if (!helper) throw new Error(`a rule in mix.ts has a shape sync.mjs can't read:\n${when}`);
             when = `run { val ${helper[1]} = { t: Set<String> -> ${helper[2]} }; ${helper[3]} }`;
         }
-        const kt = when.replace(/'([a-z0-9]+)'/g, '"$1"').replace(/\.has\(/g, '.contains(');
+        const kt = when
+            .replace(/^\[x, y\]\.some\(\(?(\w+)\)? => (.*)\)$/s, 'listOf(x, y).any { $1 -> $2 }')
+            .replace(/'([a-z0-9]+)'/g, '"$1"')
+            .replace(/\.has\(/g, '.contains(');
+        if (/=>|\[/.test(kt)) throw new Error(`a rule in mix.ts has a shape sync.mjs can't read:\n${when}`);
         // eslint-disable-next-line no-eval
         const note = (0, eval)(m[3]);
         rules.push(`    Rule({ x, y -> ${kt} }, ${kstr(m[2])}, ${kstr(note)}),`);
