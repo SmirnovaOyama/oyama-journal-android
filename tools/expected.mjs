@@ -70,6 +70,12 @@ for (let i = 0; i < known.length; i++) for (let j = i + 1; j < known.length; j++
 for (let k = 0; k < 4000; k++) pairs.push([any(), any()]);
 for (let k = 0; k < 2500; k++) pairs.push([known[Math.floor(rnd() * known.length)], any()]);
 
+// Every antidote and blocker with what it blocks and what it doesn't: too few of them turn up above.
+const blockers = 'flumazenil naloxone naltrexone nalmefene naloxegol samidorphan alvimopan methylnaltrexone-bromide methocinnamox cyprodime naltrindole norbinaltorphimine naloxazone naloxonazine nalodeine 6a-6-naloxol 6b-naltrexol b-funaltrexamine chlornaltrexamine 5-guanidinonaltrindole gemazocine ly-255-582 quadazocine nalorphine levallorphan eptazocine'
+    .split(' ')
+    .filter(id => byId.has(id));
+for (const a of blockers) for (const b of known) pairs.push([a, b]);
+
 const out = { pairs: [], rows: {}, search: {}, describe: {}, course: {}, rail: {}, fmt: [] };
 for (const [a, b] of pairs) {
     if (a === b) continue;
