@@ -52,9 +52,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.RoundedPolygon
@@ -81,12 +78,13 @@ import uk.mahiro.journal.ui.m
 
 private class Step(val kicker: String, val title: String, val body: String?, val doodle: String, val shape: RoundedPolygon)
 
+/* The site's points, said of an app where they speak of the site itself and what it keeps (Words.kt has those). */
 private val DISCLAIMER_POINTS = listOf(
-    "This site is harm-reduction and educational information only. It is not medical advice and not legal advice.",
-    "Nothing here encourages, promotes or helps anyone to get or use an illegal drug, and it is not a reason to take anything.",
-    "Many of these substances are controlled by law, including in mainland China, Hong Kong and Taiwan. You are responsible for following the law where you are.",
-    "Doses, durations and mix warnings come from public sources such as TripSit and PsychonautWiki, and some are AI’s estimates. Any of them can be wrong.",
-    "Your journal is your own record. It stays on this device, and what you log is your own responsibility.",
+    "This app is harm-reduction and educational information only, not medical advice and not legal advice",
+    "Nothing in this app encourages, promotes or helps anyone to get or use an illegal drug, and it is not a reason to take anything",
+    "Many of the substances in this app are controlled by law, including in mainland China, Hong Kong and Taiwan, and you are responsible for following the law where you are",
+    "Doses, durations and mix warnings come from public sources such as TripSit and PsychonautWiki, some are AI’s estimates, and any of them can be wrong",
+    "Your journal is your own record: it stays on this device, and what you log is your own responsibility",
 )
 
 /** A drawing on one of Material's shapes, turned a little as its page is pulled across. */
@@ -102,6 +100,18 @@ private fun Drawn(step: Step, turn: Float, size: Dp) {
     }
 }
 
+/** The words under the last of the five, with when to call for help on a line of its own in red. In Chinese
+ *  they say what the app is for and the law, where the English speaks to someone who will take something anyway. */
+@Composable
+private fun LastWords() {
+    T(
+        if (Words.isZh) tr("Oyama Journal is for looking things up and keeping records only, and it doesn’t encourage any non-medical use; in mainland China, taking drugs and misusing narcotic or psychotropic medicines is illegal")
+        else tr("Oyama Journal is for information only and is not advice, so start low, test what you have, and don’t use alone"),
+        Type.reading, m.onSurfaceVariant, Modifier.padding(top = 12.dp),
+    )
+    T(tr("If someone is unresponsive or breathing slowly, call emergency services"), Type.reading, m.error, Modifier.padding(top = 8.dp))
+}
+
 @Composable
 fun Onboarding() {
     val context = LocalContext.current
@@ -109,12 +119,12 @@ fun Onboarding() {
     val steps = remember {
         listOf(
             Step(kicker = "Language", title = "Language", body = null, doodle = "person", shape = MaterialShapes.Circle),
-            Step(kicker = "Oyama Journal", title = "Know what you take.", body = "Look up over 3,000 substances, check combinations, and keep a journal. Free, and stored on your device.", doodle = "molecule", shape = MaterialShapes.Cookie9Sided),
-            Step(kicker = "Look it up", title = "Doses and durations.", body = "Doses for each route, from light to heavy, and when effects start, peak and end.", doodle = "lens", shape = MaterialShapes.Pill),
-            Step(kicker = "Mix", title = "Check any combination.", body = "Check two or more substances together, including alcohol and medicines. The most serious risk is shown first.", doodle = "flask", shape = MaterialShapes.Clover4Leaf),
-            Step(kicker = "Journal", title = "Keep a journal.", body = "Log what you take. You’ll be warned before redosing or a risky mix, and you can see your stats.", doodle = "notebook", shape = MaterialShapes.Sunny),
-            Step(kicker = "Yours", title = "Private by default.", body = "For information only, not advice. Start low, test what you have, and don’t use alone. ", doodle = "lock", shape = MaterialShapes.Cookie6Sided),
-            Step(kicker = "Before you start", title = "Please read this.", body = null, doodle = "shield", shape = MaterialShapes.Pentagon),
+            Step(kicker = "Oyama Journal", title = "Know what you take", body = "With Oyama Journal you can look up over 3,000 substances, check combinations and keep a journal, and it’s free and stays on your device", doodle = "molecule", shape = MaterialShapes.Cookie9Sided),
+            Step(kicker = "Look it up", title = "Doses and durations", body = "Each route has its doses from light to heavy, and the times its effects start, peak and end", doodle = "lens", shape = MaterialShapes.Pill),
+            Step(kicker = "Mix", title = "Check any combination", body = "You can check two or more substances together, alcohol and medicines included, and the most serious risk comes first", doodle = "flask", shape = MaterialShapes.Clover4Leaf),
+            Step(kicker = "Journal", title = "Keep a journal", body = "You can log what you take, Oyama Journal warns you before a redose or a risky mix, and you can see your stats", doodle = "notebook", shape = MaterialShapes.Sunny),
+            Step(kicker = "Yours", title = "Private by default", body = null, doodle = "lock", shape = MaterialShapes.Cookie6Sided),
+            Step(kicker = "Before you start", title = "Please read this", body = null, doodle = "shield", shape = MaterialShapes.Pentagon),
         )
     }
     val last = steps.lastIndex
@@ -173,21 +183,11 @@ fun Onboarding() {
                         ) {
                             Checkbox(agreed, onCheckedChange = null)
                             Spacer(Modifier.width(12.dp))
-                            T(tr("I have read and understood this, and I will follow the law where I am."), Type.bodyStrong, modifier = Modifier.weight(1f))
+                            T(tr("I have read and understood this, and I will follow the law where I am"), Type.bodyStrong, modifier = Modifier.weight(1f))
                         }
                     }
-                    else -> if (step.body != null) {
-                        val danger = m.error
-                        androidx.compose.material3.Text(
-                            buildAnnotatedString {
-                                append(tr(step.body))
-                                if (k == last - 1) withStyle(SpanStyle(color = danger)) { append(tr("If someone is unresponsive or breathing slowly, call emergency services.")) }
-                            },
-                            Modifier.padding(top = 12.dp),
-                            style = Type.reading,
-                            color = m.onSurfaceVariant,
-                        )
-                    }
+                    last - 1 -> LastWords()
+                    else -> if (step.body != null) T(tr(step.body), Type.reading, m.onSurfaceVariant, Modifier.padding(top = 12.dp))
                 }
             }
         }
