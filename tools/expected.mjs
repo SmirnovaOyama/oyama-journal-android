@@ -40,6 +40,7 @@ registerHooks({
 
 const lib = name => import(pathToFileURL(path.join(root, 'src/lib', name)).href);
 const { checkPair, mixRows } = await lib('mix.ts');
+const { mechanismFor } = await lib('mechanisms.ts');
 const { resolveName, search, describe, fmtAmount, fmtDose } = await lib('data.ts');
 const { courseOf, formatSpan, formatMinutes } = await lib('time.ts');
 const { railOf } = await lib('doseBands.ts');
@@ -69,12 +70,14 @@ const pairs = [];
 for (let i = 0; i < known.length; i++) for (let j = i + 1; j < known.length; j++) pairs.push([known[i], known[j]]);
 for (let k = 0; k < 4000; k++) pairs.push([any(), any()]);
 for (let k = 0; k < 2500; k++) pairs.push([known[Math.floor(rnd() * known.length)], any()]);
+// And one for each why none of those run into.
+pairs.push(...[['poppers', 'viagra'], ['3c-e', 'levonordefrin']].filter(p => p.every(id => byId.has(id))));
 
 const out = { pairs: [], rows: {}, search: {}, describe: {}, course: {}, rail: {}, fmt: [] };
 for (const [a, b] of pairs) {
     if (a === b) continue;
     const r = checkPair(byId.get(a), byId.get(b), detail(a), detail(b), matrix);
-    out.pairs.push([a, b, r.verdict, r.source ?? null, r.note ?? null]);
+    out.pairs.push([a, b, r.verdict, r.source ?? null, r.note ?? null, mechanismFor(r.a, r.b, r.verdict)?.id ?? null]);
 }
 for (const id of known) {
     const d = detail(id);

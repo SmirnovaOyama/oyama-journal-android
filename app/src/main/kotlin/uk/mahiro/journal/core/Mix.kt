@@ -1,7 +1,10 @@
 package uk.mahiro.journal.core
 
 import uk.mahiro.journal.gen.AI_TRAITS
+import uk.mahiro.journal.gen.CAUSES
+import uk.mahiro.journal.gen.MECHANISMS
 import uk.mahiro.journal.gen.MIX_RULES
+import uk.mahiro.journal.gen.Mechanism
 import java.util.Locale
 
 /* The mix checker, as the site's lib/mix.ts and lib/traits.ts have it: what
@@ -206,6 +209,15 @@ fun checkPair(a: Entry, b: Entry, detailA: Detail?, detailB: Detail?, matrix: Co
 }
 
 fun worst(results: List<PairResult>): PairResult? = results.maxByOrNull { rank(it.verdict) }
+
+/** Why a pair is dangerous, at length, for a caution or worse (lib/mechanisms.ts): found by what the two do
+ *  in the body, whoever gave the verdict. None where no rule fits. */
+fun mechanismFor(a: Entry, b: Entry, verdict: String): Mechanism? {
+    if (rank(verdict) < rank("Caution")) return null
+    val x = traitsOf(a)
+    val y = traitsOf(b)
+    return CAUSES.firstOrNull { it.applies(x, y) }?.let { MECHANISMS[it.id] }
+}
 
 private class Family(val name: String, val category: String, val chemicalClass: String)
 

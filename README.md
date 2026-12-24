@@ -15,6 +15,7 @@ checkout on this machine and writes `app/build/web/`:
 | --- | --- |
 | `src/styles/oyama-tokens.css` | `gen/Tokens.kt`: colours, radii, durations, easings |
 | `src/lib/mix.ts`, `traits.ts` | `gen/MixRules.kt`: what is made of a pair |
+| `src/lib/mechanisms.ts` | `gen/Mechanisms.kt`: why a pair is dangerous, at length |
 | `src/components/Doodle.tsx`, `icons/glyphs.ts` | `gen/Drawings.kt`: the hand-drawn icons |
 | `src/lib/care.ts`, `src/components/CareNote.tsx` | `gen/Care.kt`: the kind note and the support lines |
 | `src/lib/cnControlled.ts` | `gen/CnControlled.kt`: what is controlled in mainland China |

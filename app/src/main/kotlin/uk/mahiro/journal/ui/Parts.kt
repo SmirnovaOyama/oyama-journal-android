@@ -525,14 +525,14 @@ fun openLink(context: Context, url: String) {
 
 /** Where a line is from: each source by name, underlined where it leads somewhere. */
 @Composable
-fun Cite(items: List<Pair<String, String?>>, modifier: Modifier = Modifier) {
+fun Cite(items: List<Pair<String, String?>>, modifier: Modifier = Modifier, label: String = tr("Source")) {
     val shown = items.filter { it.first.isNotEmpty() }
     if (shown.isEmpty()) return
     val context = LocalContext.current
     // A chip that leads somewhere is given a finger's height to be pressed in, taller than the word beside it:
     // each row is centred on its middle, so "Source" and the names it introduces stand on one line.
     FlowRow(modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-        T(tr("Source"), Type.caption, m.onSurfaceVariant, Modifier.padding(vertical = 4.dp))
+        T(label, Type.caption, m.onSurfaceVariant, Modifier.padding(vertical = 4.dp))
         for ((name, url) in shown) {
             if (url != null) {
                 Surface(onClick = { openLink(context, url) }, shape = CircleShape, color = m.surfaceContainerHigh) {

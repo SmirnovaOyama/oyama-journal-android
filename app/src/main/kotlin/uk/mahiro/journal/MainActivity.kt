@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,7 +98,8 @@ class MainActivity : ComponentActivity() {
             if (e == Lifecycle.Event.ON_STOP) Vault.hidden()
             if (e == Lifecycle.Event.ON_START) Vault.shown()
         })
-        uk.mahiro.journal.outside.Arrive.take(intent)
+        // Made again, it has the intent it was first opened with, which has been followed already.
+        if (savedInstanceState == null) uk.mahiro.journal.outside.Arrive.take(intent)
         // The session going on, outside the app: worked out again whenever the journal, the lock,
         // the language or the feature changes, a moment after the last change.
         lifecycleScope.launch {
@@ -162,8 +164,8 @@ fun App() {
                     Vault.opened()
                 }
                 else {
-                    // Where the reader is outlives a change of language; the pages themselves are drawn again in the new one.
-                    val nav = remember { Nav(if (Journal.data.ingestions.isEmpty()) Tab.Search else Tab.Journal) }
+                    // Where the reader is outlives the phone being turned, and a change of language; in a new one the pages themselves are drawn again.
+                    val nav = rememberSaveable(saver = Nav.Saver) { Nav(if (Journal.data.ingestions.isEmpty()) Tab.Search else Tab.Journal) }
                     // Where a widget or a notification asked the app to open, once it's through the intro.
                     LaunchedEffect(uk.mahiro.journal.outside.Arrive.pending, Store.onboarded) {
                         if (Store.onboarded) uk.mahiro.journal.outside.Arrive.go(nav)

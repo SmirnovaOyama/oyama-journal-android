@@ -14,11 +14,8 @@ const val DAY = 24 * 3_600_000L
 
 /** When everything in a session has ended, each by its own route or the longest any route lasts. */
 fun sessionEnd(s: Session, details: Map<String, Detail?>): Long = s.ingestions.maxOf { i ->
-    val c = courseFor(details[i.substance]?.durationRows, i.route)
-    // A level worked out from the half-life can run for days: it doesn't
-    // hold a session open past 12 hours.
-    val over = if (c == null) 360.0 else if (c.course.fromHalfLife) min(c.course.over, 720.0) else c.course.over
-    i.last + ((over + stomachDelay(i)) * MINUTE).toLong()
+    val holds = courseFor(details[i.substance]?.durationRows, i.route)?.course?.holds ?: 360.0
+    i.last + ((holds + stomachDelay(i)) * MINUTE).toLong()
 }
 
 fun sessionOver(s: Session, details: Map<String, Detail?>, t: Long) = t >= sessionEnd(s, details)

@@ -161,7 +161,8 @@ object Vault {
         Store.resaveSealed()
     }
 
-    /** Erases everything this app keeps on the device: journal, person, lock and settings. */
+    /** Erases everything this app keeps on the device: journal, person, lock and settings.
+        The lock screen, if it's up, stays until the app starts over. */
     fun wipe(context: Context) {
         key = null
         Journal.close()
@@ -171,7 +172,6 @@ object Vault {
         prefs.edit().clear().commit()
         context.getSharedPreferences("oyama", Context.MODE_PRIVATE).edit().clear().commit()
         on = false
-        shut = false
         after = 0
     }
 }
