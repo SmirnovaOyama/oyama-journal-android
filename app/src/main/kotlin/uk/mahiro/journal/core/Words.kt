@@ -278,6 +278,14 @@ private val EXTRA: Map<String, Pair<String, String>> = mapOf(
         ("本應用程式提及的許多物質受法律管制，包括在中國大陸、香港及台灣地區，遵守所在地的法律是您自己的責任" to "本应用提及的许多物质受法律管制，包括在中国大陆、香港及台湾地区，遵守所在地的法律是您自己的责任"),
     "Your journal is your own record: it stays on this device, and what you log is your own responsibility" to
         ("日誌是您自己的紀錄，只保存在這台裝置上；記錄的內容由您自行負責" to "日志是您自己的记录，只保存在这台设备上；记录的内容由您自行负责"),
+    // And the one in Settings.
+    "This app collects public harm-reduction information about psychoactive substances: doses, durations and risky combinations. It’s information, not medical advice, and not a reason to take anything." to
+        ("本應用程式彙整精神活性物質的公開減害資訊：劑量、持續時間和有風險的組合。這些是資訊，不是醫療建議，也不是使用任何東西的理由。" to "本应用汇整精神活性物质的公开减害资讯：剂量、持续时间和有风险的组合。这些是资讯，不是医疗建议，也不是使用任何东西的理由。"),
+    "Most of the substances in this app are controlled by law in mainland China, Hong Kong and Taiwan, including many that are legal or sold openly elsewhere. Under the Narcotics Control Law of the People’s Republic of China, Hong Kong’s Dangerous Drugs Ordinance (Cap. 134) and Taiwan’s Narcotics Hazard Prevention Act, making, selling, carrying or using them can lead to detention, compulsory drug treatment, prison or heavier penalties." to
+        ("本應用程式提及的物質大多在中國大陸、香港、台灣地區受法律管制，其中包括許多在其他地方合法或公開販售的物質。依據《中華人民共和國禁毒法》、香港《危險藥物條例》（第 134 章）及台灣《毒品危害防制條例》，製造、販賣、持有或施用這些物質，可能被處以拘留、強制戒毒、徒刑或更重的刑罰。" to
+            "本应用提及的物质大多在中国大陆、香港、台湾地区受法律管制，其中包括许多在其他地方合法或公开贩售的物质。依据《中华人民共和国禁毒法》、香港《危险药物条例》（第 134 章）及台湾《毒品危害防制条例》，制造、贩卖、持有或施用这些物质，可能被处以拘留、强制戒毒、徒刑或更重的刑罚。"),
+    "This app is for harm reduction only. Nothing in it encourages, teaches or helps anyone to get or use a controlled substance, and it is not legal advice. Follow the law where you are." to
+        ("本應用程式僅供減害用途，不鼓勵、不教導也不協助任何人取得或使用受管制物質，亦不構成法律意見。請遵守您所在地的法律。" to "本应用仅供减害用途，不鼓励、不教导也不协助任何人取得或使用受管制物质，亦不构成法律意见。请遵守您所在地的法律。"),
     "This file isn’t a journal exported from Oyama Journal." to ("此檔案不是從 Oyama Journal 匯出的日誌。" to "此文件不是从 Oyama Journal 导出的日志。"),
     "kg" to ("公斤" to "公斤"),
     "lb" to ("磅" to "磅"),
