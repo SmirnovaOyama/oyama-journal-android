@@ -18,6 +18,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import uk.mahiro.journal.core.Catalogue
@@ -153,6 +155,7 @@ fun ProductScreen(args: Screen.Product) {
                         chosen = saved.id
                         draft = null
                     },
+                    modifier = Modifier.semantics { contentDescription = tr("Save") },
                     containerColor = m.primary,
                     contentColor = m.onPrimary,
                     elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation(),
@@ -275,6 +278,7 @@ fun ProductScreen(args: Screen.Product) {
                 text = { T(tr("Log it"), Type.label) },
                 icon = { Glyph("check", 24.dp, stroke = 2.4f) },
                 onClick = { log() },
+                modifier = Modifier.semantics { contentDescription = tr("Log it") },
                 containerColor = m.primary,
                 contentColor = m.onPrimary,
                 elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation(),

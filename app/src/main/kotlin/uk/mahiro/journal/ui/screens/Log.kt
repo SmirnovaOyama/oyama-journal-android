@@ -299,6 +299,7 @@ fun LogScreen(args: Screen.Log) {
                 text = { T(tr(if (editing != null) "Save" else "Log it"), Type.label) },
                 icon = { Glyph("check", 24.dp, stroke = 2.4f) },
                 onClick = { if (ready) save() },
+                modifier = Modifier.semantics { contentDescription = tr(if (editing != null) "Save" else "Log it") },
                 containerColor = m.primary,
                 contentColor = m.onPrimary,
                 elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation(),
